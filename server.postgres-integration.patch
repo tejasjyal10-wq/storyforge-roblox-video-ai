@@ -1,0 +1,63 @@
+--- a/server.js
++++ b/server.js
+@@
+ const path = require('path');
+ const crypto = require('crypto');
++const { createPostgresStore } = require('./core/postgres-store');
+ const app = express();
++const database = createPostgresStore();
+@@
+ app.get('/api/health', (_req, res) => res.json({
+   ok: true, providerConfigured: providerReady(), model: MODEL,
+   mode: providerReady() ? 'provider' : 'setup-required',
+-  monitoringMaxChecks: MAX_PROVIDER_STATUS_CHECKS
++  monitoringMaxChecks: MAX_PROVIDER_STATUS_CHECKS,
++  databaseConfigured: database.configured
+ }));
++
++// Readiness probe for the configured Neon PostgreSQL connection. This route
++// never returns credentials or raw driver errors to the public client.
++app.get('/api/health/database', async (_req, res) => {
++  if (!database.configured) {
++    return res.status(503).json({
++      ok: false,
++      database: { configured: false, connected: false }
++    });
++  }
++
++  try {
++    const result = await database.ping();
++    return res.json({
++      ok: true,
++      database: { configured: true, connected: true, latencyMs: result.latencyMs }
++    });
++  } catch (_error) {
++    return res.status(503).json({
++      ok: false,
++      database: { configured: true, connected: false },
++      error: 'Database connection failed.'
++    });
++  }
++});
+@@
+ const PORT = process.env.PORT || 3000;
+-if (require.main === module) app.listen(PORT, () => console.log(`StoryForge running on port ${PORT}`));
+-module.exports = { app, jobs, reviews, versions, revisionPlans };
++if (require.main === module) {
++  const server = app.listen(PORT, () => console.log(`StoryForge running on port ${PORT}`));
++  const shutdown = signal => {
++    console.log(`StoryForge received ${signal}; shutting down.`);
++    server.close(async () => {
++      try {
++        await database.close();
++        process.exit(0);
++      } catch (_error) {
++        console.error('StoryForge database pool did not close cleanly.');
++        process.exit(1);
++      }
++    });
++  };
++  process.once('SIGTERM', () => shutdown('SIGTERM'));
++  process.once('SIGINT', () => shutdown('SIGINT'));
++}
++module.exports = { app, jobs, reviews, versions, revisionPlans, database };
