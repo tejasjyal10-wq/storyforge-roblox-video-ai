@@ -97,17 +97,18 @@ function createMockQueue() {
     },
 
     startTask(taskId) {
-      const task = queued.find((item) => item.taskId === taskId);
+  const index = queued.findIndex((item) => item.taskId === taskId);
 
-      if (!task) {
-        return { success: false };
-      }
+  if (index === -1) {
+    return { success: false };
+  }
 
-      task.attempts += 1;
-      processing.set(taskId, task);
+  const task = queued.splice(index, 1)[0];
+  task.attempts += 1;
+  processing.set(taskId, task);
 
-      return { success: true, task };
-    },
+  return { success: true, task };
+},
 
     completeTask(taskId, result) {
       const task = processing.get(taskId);
