@@ -1,0 +1,25 @@
+STORYFORGE STAGE 1C.2 — FILE MANIFEST
+
+REPLACE EXISTING:
+server.js
+core/postgres-job-store.js
+core/postgres-job-store.test.js
+core/postgres-job-bridge.js
+core/postgres-job-bridge.test.js
+core/postgres-job-runtime.js
+core/postgres-job-runtime.test.js
+core/postgres-job-lifecycle.js
+core/postgres-job-lifecycle.test.js
+public/production.js
+
+ADD NEW:
+core/server-postgres-integration.test.js
+core/frontend-contract.test.js
+core/server-route-contract.test.js
+README_SETUP.md
+CHANGELOG.md
+
+EXISTING REQUIRED DEPENDENCY — LEAVE IN PLACE:
+core/postgres-store.js
+
+NO package.json OR DATABASE SCHEMA CHANGE IS REQUIRED.
