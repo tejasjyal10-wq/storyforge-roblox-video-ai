@@ -319,10 +319,11 @@ class PipelineEngine {
           const output = execution.result;
 
           const agentValidation =
-            this.validator.validateAgentOutput(
-              agent.id,
-              output
-            );
+  this.validator.validateAgentOutput(
+    agent.id,
+    output,
+    this.validator.rules[stage.id] || {}
+  );
 
           agentValidations.push({
             agentId: agent.id,
