@@ -127,26 +127,25 @@ class AgentTaskScheduler {
       };
     }
 
-    const task = this.queue.dequeue();
-
-    if (!task) {
-      return {
-        success: false,
-        error: 'Unable to dequeue task.',
-      };
-    }
-
     const started = this.queue.startTask(taskId);
 
-    if (!started || !started.success) {
-      this.queue.failTask(taskId, 'Unable to start task.');
+if (!started || !started.success) {
+  return {
+    success: false,
+    taskId,
+    error: 'Unable to start task.',
+  };
+}
 
-      return {
-        success: false,
-        taskId,
-        error: 'Unable to start task.',
-      };
-    }
+const task = this.queue.dequeue();
+
+if (!task) {
+  return {
+    success: false,
+    taskId,
+    error: 'Unable to dequeue task.',
+  };
+}
 
     const assignmentResult = this.router.assignTask({
       taskId,
