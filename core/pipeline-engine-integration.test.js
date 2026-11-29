@@ -287,10 +287,12 @@ test('stops when custom stage validation fails', async () => {
   let nextAgentExecuted = false;
 
   const validator = new ProductionOutputValidator({
+  rules: {
     'story-stage': {
       requiredFields: ['title']
     }
-  });
+  }
+});
 
   const { engine } = createEngine(
     {
