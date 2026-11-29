@@ -15,6 +15,8 @@
   const improvementsInput = document.getElementById('improvementsInput');
 
   const CONFIG_KEY = 'storyforge_config';
+  const LAST_JOB_KEY = 'storyforge_last_job';
+  const LAST_JOB_STORY_KEY = 'storyforge_last_job_story_id';
   let currentJobId = null;
   let polling = false;
   let latestVideoUrl = '';
@@ -69,7 +71,11 @@
     const response = await fetch('/api/health', { headers: { Accept: 'application/json' } });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.ok) throw new Error(data.error || `Health check failed (${response.status})`);
+    if (data.database?.configured && !data.database.connected) {
+      throw new Error('PostgreSQL is configured but not connected. StoryForge cannot safely start a generation until the database connection is restored.');
+    }
     if (!data.providerConfigured) throw new Error('The video provider is not configured on the server. Add AGNES_API_KEY in the hosting environment before generating.');
+    if (data.database?.connected) setStatus('PostgreSQL connection verified. Checking the video provider…', 'working');
     return data;
   }
 
@@ -101,7 +107,7 @@
         setStatus('Video generated successfully. Play it below or download it.', 'success');
         return;
       }
-      if (data.status === 'failed') throw new Error(data.error || 'Video generation failed.');
+      if (data.status === 'failed' || data.status === 'cancelled') throw new Error(data.error || 'Video generation failed.');
       if (data.status === 'retry_wait' && data.retryAfterMs) {
         setStatus(`Provider queue is busy. Retrying automatically in ${Math.ceil(data.retryAfterMs / 1000)} seconds…`, 'working');
         await new Promise(resolve => setTimeout(resolve, data.retryAfterMs));
@@ -111,7 +117,7 @@
       setProgress(Number.isFinite(backendProgress) && backendProgress > 0 ? backendProgress : Math.min(92, 8 + check * 5));
       await new Promise(resolve => setTimeout(resolve, 10000));
     }
-    throw new Error('The provider is still processing, but Stage 1 monitoring reached its limit. Your job may continue on the provider. Use the resume option in the legacy studio if available, or try again later.');
+    throw new Error('The provider is still processing, but Stage 1 monitoring reached its limit. Your job may continue on the provider. Reopen Production to resume monitoring this saved job.');
   }
 
   function showVideo(url) {
@@ -131,6 +137,29 @@
     if (!generateBtn) return;
     generateBtn.disabled = disabled;
     generateBtn.textContent = disabled ? 'GENERATING VIDEO…' : 'GENERATE VIDEO';
+  }
+
+  async function monitorExistingJob(jobId) {
+    if (!jobId || polling) return;
+    currentJobId = jobId;
+    polling = true;
+    disableGenerate(true);
+    setProgress(15);
+    setStatus('Reconnecting to your saved generation job…', 'working');
+    if (placeholder) placeholder.style.display = 'flex';
+    try {
+      await pollJob(jobId);
+    } catch (error) {
+      setStatus(error.message || 'Could not resume this generation job.', 'error');
+      if (placeholder) {
+        placeholder.style.display = 'flex';
+        const heading = placeholder.querySelector('h2');
+        if (heading) heading.textContent = 'Generation status could not be resumed';
+      }
+    } finally {
+      polling = false;
+      disableGenerate(false);
+    }
   }
 
   async function startGeneration() {
@@ -154,7 +183,10 @@
       setStatus('Submitting your story to the video provider…', 'working');
       const job = await requestGeneration(prompt, config);
       currentJobId = job.jobId;
-      try { sessionStorage.setItem('storyforge_last_job', currentJobId); } catch {}
+      try {
+        sessionStorage.setItem(LAST_JOB_KEY, currentJobId);
+        sessionStorage.setItem(LAST_JOB_STORY_KEY, String(config.id || ''));
+      } catch {}
       setProgress(15);
       await pollJob(currentJobId);
     } catch (error) {
@@ -185,7 +217,8 @@
   }
 
   // Feedback notes are saved locally for the current story.
-  const storyId = (loadConfig() && loadConfig().id) || 'default';
+  const currentConfig = loadConfig();
+  const storyId = (currentConfig && currentConfig.id) || 'default';
   const notesKey = `storyforge_production_notes_${storyId}`;
   function loadNotes() {
     try {
@@ -207,7 +240,22 @@
   if (improvementsInput) improvementsInput.addEventListener('input', saveNotes);
   loadNotes();
 
-  const savedJob = sessionStorage.getItem('storyforge_last_job');
-  if (savedJob && !loadConfig()) setStatus(`Last job ID: ${savedJob}. Return to Studio to start a new generation.`, 'info');
-  setStatus('Your story is ready. Press Generate Video to send it to the provider.', 'info');
+  const savedJob = sessionStorage.getItem(LAST_JOB_KEY);
+  const savedStoryId = sessionStorage.getItem(LAST_JOB_STORY_KEY);
+  if (savedJob && currentConfig && savedStoryId === String(currentConfig.id || '')) {
+    void monitorExistingJob(savedJob);
+  } else {
+    if (savedJob && savedStoryId !== String(currentConfig?.id || '')) {
+      try {
+        sessionStorage.removeItem(LAST_JOB_KEY);
+        sessionStorage.removeItem(LAST_JOB_STORY_KEY);
+      } catch {}
+    }
+    setStatus(
+      savedJob && !currentConfig
+        ? `Last job ID: ${savedJob}. Return to the matching story in Studio to resume it.`
+        : 'Your story is ready. Press Generate Video to send it to the provider.',
+      'info'
+    );
+  }
 })();
