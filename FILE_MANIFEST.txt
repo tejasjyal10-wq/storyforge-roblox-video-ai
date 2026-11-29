@@ -1,25 +1,29 @@
-STORYFORGE STAGE 1C.2 — FILE MANIFEST
+StoryForge backend recovery overlay — file manifest
 
-REPLACE EXISTING:
-server.js
-core/postgres-job-store.js
-core/postgres-job-store.test.js
-core/postgres-job-bridge.js
-core/postgres-job-bridge.test.js
-core/postgres-job-runtime.js
-core/postgres-job-runtime.test.js
-core/postgres-job-lifecycle.js
-core/postgres-job-lifecycle.test.js
-public/production.js
+Root-level files to add/replace in a separate recovery branch:
+  server.js
+  storyforge-learning.js
+  storyforge-local-planner.js
+  RECOVERY_README.md
+  FILE_MANIFEST.txt
 
-ADD NEW:
-core/server-postgres-integration.test.js
-core/frontend-contract.test.js
-core/server-route-contract.test.js
-README_SETUP.md
-CHANGELOG.md
+Overlay files under core/:
+  core/postgres-job-lifecycle.js
+  core/postgres-job-bridge.js
+  core/postgres-job-runtime.js
+  core/postgres-job-store.js
+  core/postgres-store.js
+  core/postgres-job-lifecycle.test.js
+  core/postgres-job-bridge.test.js
+  core/backend-flow.integration.test.js
+  core/server-route-contract.test.js
+  core/frontend-contract.test.js
+  core/server-smoke.test.js
 
-EXISTING REQUIRED DEPENDENCY — LEAVE IN PLACE:
-core/postgres-store.js
+Overlay files under public/:
+  public/production.js
 
-NO package.json OR DATABASE SCHEMA CHANGE IS REQUIRED.
+Not included intentionally:
+  package.json — preserve the existing repository version.
+  .env / secrets — configure keys only in the hosting environment.
+  SQL migrations — this package expects the existing schema and does not alter it.
