@@ -1,0 +1,14 @@
+StoryForge Continuity Engine v1
+
+Files to upload to the existing repository root:
+- package.json (replace existing)
+- apply-continuity-updates.js (new)
+- README_CONTINUITY_ENGINE.md (new)
+- core/storyforge-continuity-api.js (new)
+- public/storyforge-continuity.js (new)
+- tests/continuity-engine.test.js (new)
+- .github/workflows/storyforge-continuity-tests.yml (new)
+
+The startup patcher modifies existing server.js, core/postgres-job-lifecycle.js, public/studio.html, and public/production.html safely and idempotently. Do not replace or delete those existing files manually.
+
+Video model stays Agnes Video 2.5 Flash. Planner uses Agnes 2.5 Flash chat; reference art uses Agnes Image 2.5 Flash.
