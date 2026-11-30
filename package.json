@@ -1,12 +1,12 @@
 {
   "name": "storyforge-audit-package",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "StoryForge website and backend snapshot with deterministic local story planning endpoint for functional audit",
+  "description": "StoryForge website with continuity-aware scene planning and sequential video clip generation",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "test": "node --test"
+    "start": "node apply-continuity-updates.js && node server.js",
+    "test": "node apply-continuity-updates.js && node --test"
   },
   "dependencies": {
     "express": "^4.21.2",
