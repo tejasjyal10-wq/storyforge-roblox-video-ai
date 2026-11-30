@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -33,8 +32,6 @@
 
   <form id="studioForm">
 
-    <!-- STORY IDEA -->
-
     <section class="studio-card">
       <div class="card-heading">
         <span class="step-number">01</span>
@@ -45,7 +42,6 @@
       </div>
 
       <label for="storyIdea">YOUR STORY IDEA</label>
-
       <textarea
         id="storyIdea"
         name="storyIdea"
@@ -59,8 +55,6 @@
       </div>
     </section>
 
-    <!-- GENRE -->
-
     <section class="studio-card">
       <div class="card-heading">
         <span class="step-number">02</span>
@@ -71,77 +65,38 @@
       </div>
 
       <div class="genre-grid">
-
         <label class="genre-option">
           <input type="radio" name="genre" value="Adventure" checked>
-          <span class="genre-content">
-            <span class="genre-icon">⚔️</span>
-            <strong>Adventure</strong>
-          </span>
+          <span class="genre-content"><span class="genre-icon">⚔️</span><strong>Adventure</strong></span>
         </label>
-
         <label class="genre-option">
           <input type="radio" name="genre" value="Fantasy">
-          <span class="genre-content">
-            <span class="genre-icon">✨</span>
-            <strong>Fantasy</strong>
-          </span>
+          <span class="genre-content"><span class="genre-icon">✨</span><strong>Fantasy</strong></span>
         </label>
-
         <label class="genre-option">
           <input type="radio" name="genre" value="Mystery">
-          <span class="genre-content">
-            <span class="genre-icon">🔍</span>
-            <strong>Mystery</strong>
-          </span>
+          <span class="genre-content"><span class="genre-icon">🔍</span><strong>Mystery</strong></span>
         </label>
-
         <label class="genre-option">
           <input type="radio" name="genre" value="Comedy">
-          <span class="genre-content">
-            <span class="genre-icon">🎭</span>
-            <strong>Comedy</strong>
-          </span>
+          <span class="genre-content"><span class="genre-icon">🎭</span><strong>Comedy</strong></span>
         </label>
-
         <label class="genre-option">
           <input type="radio" name="genre" value="Action">
-          <span class="genre-content">
-            <span class="genre-icon">🔥</span>
-            <strong>Action</strong>
-          </span>
+          <span class="genre-content"><span class="genre-icon">🔥</span><strong>Action</strong></span>
         </label>
-
         <label class="genre-option">
           <input type="radio" name="genre" value="Sci-Fi">
-          <span class="genre-content">
-            <span class="genre-icon">🚀</span>
-            <strong>Sci-Fi</strong>
-          </span>
+          <span class="genre-content"><span class="genre-icon">🚀</span><strong>Sci-Fi</strong></span>
         </label>
-
       </div>
-
-      <!-- CUSTOM GENRES -->
 
       <div class="setting-field custom-genre-field">
         <label for="customGenres">ADDITIONAL GENRES</label>
-
-        <input
-          type="text"
-          id="customGenres"
-          name="customGenres"
-          placeholder="Survival, Time Travel, Horror, Mystery..."
-        >
-
-        <p class="genre-help">
-          Add multiple genres separated by commas.
-        </p>
+        <input type="text" id="customGenres" name="customGenres" placeholder="Survival, Time Travel, Mystery...">
+        <p class="genre-help">Add multiple genres separated by commas.</p>
       </div>
-
     </section>
-
-    <!-- CHARACTERS -->
 
     <section class="studio-card">
       <div class="card-heading">
@@ -153,143 +108,99 @@
       </div>
 
       <div class="character-options">
-
         <label class="character-option">
           <input type="radio" name="characterMode" value="library" checked>
-          <div class="character-option-content">
-            <strong>Character Library</strong>
-            <p>Use your saved StoryForge characters.</p>
-          </div>
+          <div class="character-option-content"><strong>Character Library</strong><p>Use your saved StoryForge characters.</p></div>
         </label>
-
         <label class="character-option">
           <input type="radio" name="characterMode" value="new">
-          <div class="character-option-content">
-            <strong>Create New Characters</strong>
-            <p>Design new characters for this adventure.</p>
-          </div>
+          <div class="character-option-content"><strong>Create New Characters</strong><p>Design new characters for this adventure.</p></div>
         </label>
-
         <label class="character-option">
           <input type="radio" name="characterMode" value="automatic">
-          <div class="character-option-content">
-            <strong>Automatic Casting</strong>
-            <p>Let the story configuration determine the cast.</p>
-          </div>
+          <div class="character-option-content"><strong>Automatic Casting</strong><p>Let the story configuration determine the cast.</p></div>
         </label>
-
       </div>
 
-      <a href="/characters.html" class="library-link">
-        OPEN CHARACTER LIBRARY ↗
-      </a>
+      <a href="/characters.html" class="library-link">OPEN CHARACTER LIBRARY ↗</a>
     </section>
-<!-- VIDEO STYLE -->
 
-<section class="studio-card">
-  <div class="card-heading">
-    <span class="step-number">04</span>
-    <div>
-      <h2>Cinematic Style</h2>
-      <p>Choose the visual direction of your video.</p>
-    </div>
-  </div>
+    <section class="studio-card">
+      <div class="card-heading">
+        <span class="step-number">04</span>
+        <div>
+          <h2>Cinematic Style</h2>
+          <p>Choose the visual direction of your video.</p>
+        </div>
+      </div>
 
-  <div class="settings-grid">
+      <div class="settings-grid">
+        <div class="setting-field">
+          <label for="visualStyle">VISUAL STYLE</label>
+          <select id="visualStyle" name="visualStyle">
+            <option value="Roblox Cinematic">Roblox Cinematic</option>
+            <option value="Anime Inspired">Anime Inspired</option>
+            <option value="Cartoon">Cartoon</option>
+            <option value="Realistic Cinematic">Realistic Cinematic</option>
+            <option value="Fantasy Cinematic">Fantasy Cinematic</option>
+          </select>
+        </div>
 
-    <div class="setting-field">
-      <label for="visualStyle">VISUAL STYLE</label>
-      <select id="visualStyle" name="visualStyle">
-        <option value="Roblox Cinematic">Roblox Cinematic</option>
-        <option value="Anime Inspired">Anime Inspired</option>
-        <option value="Cartoon">Cartoon</option>
-        <option value="Realistic Cinematic">Realistic Cinematic</option>
-        <option value="Fantasy Cinematic">Fantasy Cinematic</option>
-      </select>
-    </div>
+        <div class="setting-field">
+          <label for="duration">VIDEO CLIP LENGTH</label>
+          <select id="duration" name="duration">
+            <option value="4">4 seconds</option>
+            <option value="8" selected>8 seconds</option>
+            <option value="12">12 seconds</option>
+          </select>
+          <p class="genre-help">The connected Agnes video endpoint currently supports one clip of 4, 8, or 12 seconds. Longer multi-clip story assembly is not connected yet.</p>
+        </div>
 
-    <div class="setting-field">
-      <label for="duration">VIDEO DURATION</label>
-      <select id="duration" name="duration">
-        <option value="30">30 Seconds</option>
-        <option value="60" selected>1 Minute</option>
-        <option value="120">2 Minutes</option>
-        <option value="180">3 Minutes</option>
-        <option value="300">5 Minutes</option>
-      </select>
-    </div>
-
-    <div class="setting-field">
-      <label for="quality">PRODUCTION QUALITY</label>
-      <select id="quality" name="quality">
-        <option value="Standard">Standard</option>
-        <option value="High" selected>High</option>
-        <option value="Ultra">Ultra</option>
-      </select>
-    </div>
-
-  </div>
-</section>
-
-    <!-- AUDIO -->
+        <div class="setting-field">
+          <label for="quality">PRODUCTION QUALITY</label>
+          <select id="quality" name="quality">
+            <option value="Standard">Standard</option>
+            <option value="High" selected>High</option>
+            <option value="Ultra">Ultra</option>
+          </select>
+        </div>
+      </div>
+    </section>
 
     <section class="studio-card">
       <div class="card-heading">
         <span class="step-number">05</span>
         <div>
           <h2>Audio & Sound</h2>
-          <p>Configure the sound of your cinematic.</p>
+          <p>Configure the sound direction of your cinematic prompt.</p>
         </div>
       </div>
 
       <div class="audio-grid">
-
         <label class="toggle-option">
-          <span>
-            <strong>Background Music</strong>
-            <small>Music throughout the video</small>
-          </span>
+          <span><strong>Background Music</strong><small>Music throughout the clip</small></span>
           <input type="checkbox" name="backgroundMusic" checked>
         </label>
-
         <label class="toggle-option">
-          <span>
-            <strong>Sound Effects</strong>
-            <small>Environmental and action sounds</small>
-          </span>
+          <span><strong>Sound Effects</strong><small>Environmental and action sounds</small></span>
           <input type="checkbox" name="soundEffects" checked>
         </label>
-
         <label class="toggle-option">
-          <span>
-            <strong>Voice Narration</strong>
-            <small>Narrator for your story</small>
-          </span>
+          <span><strong>Voice Narration</strong><small>Narrator for your story</small></span>
           <input type="checkbox" name="voiceNarration">
         </label>
-
         <label class="toggle-option">
-          <span>
-            <strong>Character Dialogue</strong>
-            <small>Characters speaking</small>
-          </span>
+          <span><strong>Character Dialogue</strong><small>Characters speaking</small></span>
           <input type="checkbox" name="characterDialogue" checked>
         </label>
-
       </div>
     </section>
-
-    <!-- FINAL ACTION -->
 
     <section class="studio-submit">
       <div class="submit-info">
         <span class="submit-indicator"></span>
-        <div>
-          <strong>READY TO CREATE</strong>
-          <p>Your story configuration is ready.</p>
-        </div>
+        <div><strong>READY TO CREATE</strong><p>Your story configuration is ready.</p></div>
       </div>
-
       <button type="submit" id="createStoryBtn">
         <span>BUILD MY STORY</span>
         <span class="submit-arrow">→</span>
@@ -297,10 +208,8 @@
     </section>
 
   </form>
-
 </main>
 
 <script src="/studio.js"></script>
 </body>
-  </html>
-  
+</html>

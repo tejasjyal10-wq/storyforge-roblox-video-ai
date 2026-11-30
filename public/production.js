@@ -17,6 +17,8 @@
   const CONFIG_KEY = 'storyforge_config';
   const LAST_JOB_KEY = 'storyforge_last_job';
   const LAST_JOB_STORY_KEY = 'storyforge_last_job_story_id';
+  const MONITOR_WINDOW_MS = 45 * 60 * 1000;
+  const POLL_INTERVAL_MS = 10000;
   let currentJobId = null;
   let polling = false;
   let latestVideoUrl = '';
@@ -39,6 +41,29 @@
       if (!raw) return null;
       const config = JSON.parse(raw);
       return config && typeof config === 'object' ? config : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function getClipSeconds(config) {
+    const selected = Number(config && config.duration);
+    return [4, 8, 12].includes(selected) ? selected : 8;
+  }
+
+  function clearSavedJob() {
+    try {
+      sessionStorage.removeItem(LAST_JOB_KEY);
+      sessionStorage.removeItem(LAST_JOB_STORY_KEY);
+    } catch {}
+    currentJobId = null;
+  }
+
+  function getSavedJobForStory(config) {
+    try {
+      const savedJob = sessionStorage.getItem(LAST_JOB_KEY);
+      const savedStoryId = sessionStorage.getItem(LAST_JOB_STORY_KEY);
+      return savedJob && savedStoryId === String(config && config.id || '') ? savedJob : null;
     } catch {
       return null;
     }
@@ -88,11 +113,11 @@
     return data;
   }
 
-  async function requestGeneration(prompt) {
+  async function requestGeneration(prompt, seconds) {
     const response = await fetch('/api/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ prompt, seconds: 8, aspect_ratio: '16:9' })
+      body: JSON.stringify({ prompt, seconds, aspect_ratio: '16:9' })
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Generation request failed (${response.status})`);
@@ -101,11 +126,15 @@
   }
 
   async function pollJob(jobId) {
-    const maxChecks = 15;
-    for (let check = 1; check <= maxChecks; check += 1) {
-      if (!polling) return;
-      setStatus(`Video generation is running… status check ${check}/${maxChecks}`, 'working');
-      const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { headers: { Accept: 'application/json' } });
+    const deadline = Date.now() + MONITOR_WINDOW_MS;
+    let check = 0;
+
+    while (polling && Date.now() < deadline) {
+      check += 1;
+      setStatus(`Video generation is running… status check ${check}.`, 'working');
+      const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
+        headers: { Accept: 'application/json' }
+      });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || `Status check failed (${response.status})`);
 
@@ -116,18 +145,26 @@
         return;
       }
       if (data.status === 'failed' || data.status === 'cancelled') {
+        clearSavedJob();
         throw new Error(data.error || 'Video generation failed.');
       }
-      if (data.status === 'retry_wait' && data.retryAfterMs) {
-        setStatus(`Provider queue is busy. Retrying automatically in ${Math.ceil(data.retryAfterMs / 1000)} seconds…`, 'working');
-        await new Promise(resolve => setTimeout(resolve, data.retryAfterMs));
+      if (data.status === 'retry_wait' && data.retryAfterMs > 0) {
+        const remainingMs = Math.max(0, deadline - Date.now());
+        const waitMs = Math.min(Number(data.retryAfterMs) || 0, remainingMs);
+        setStatus(`Agnes is busy. StoryForge will retry automatically in about ${Math.ceil(waitMs / 1000)} seconds.`, 'working');
+        if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
         continue;
       }
+
       const backendProgress = Number(data.progress);
-      setProgress(Number.isFinite(backendProgress) && backendProgress > 0 ? backendProgress : Math.min(92, 8 + check * 5));
-      await new Promise(resolve => setTimeout(resolve, 10000));
+      setProgress(Number.isFinite(backendProgress) && backendProgress > 0
+        ? backendProgress
+        : Math.min(92, 8 + check * 2));
+      await new Promise(resolve => setTimeout(resolve, Math.min(POLL_INTERVAL_MS, Math.max(0, deadline - Date.now()))));
     }
-    throw new Error('The provider is still processing, but the page reached its monitoring limit. Your job may continue on the provider. Reopen Production to resume monitoring this saved job.');
+
+    if (!polling) return;
+    throw new Error(`StoryForge stopped checking after 45 minutes. Your job ID is ${jobId}; it remains saved. Tap “CHECK GENERATION STATUS” to reconnect without submitting a duplicate request.`);
   }
 
   function showVideo(url) {
@@ -149,7 +186,11 @@
   function disableGenerate(disabled) {
     if (!generateBtn) return;
     generateBtn.disabled = disabled;
-    generateBtn.textContent = disabled ? 'GENERATING VIDEO…' : 'GENERATE VIDEO';
+    const config = loadConfig();
+    const hasSavedJob = Boolean(config && getSavedJobForStory(config));
+    generateBtn.textContent = disabled
+      ? 'GENERATING VIDEO…'
+      : hasSavedJob ? 'CHECK GENERATION STATUS' : 'GENERATE VIDEO';
   }
 
   async function monitorExistingJob(jobId) {
@@ -167,7 +208,7 @@
       if (placeholder) {
         placeholder.style.display = 'flex';
         const heading = placeholder.querySelector('h2');
-        if (heading) heading.textContent = 'Generation status could not be resumed';
+        if (heading) heading.textContent = 'Generation status is waiting to be resumed';
       }
     } finally {
       polling = false;
@@ -183,7 +224,15 @@
       return;
     }
 
+    // Reconnect to a saved job before creating another one. This prevents duplicate provider submissions.
+    const savedJob = getSavedJobForStory(config);
+    if (savedJob) {
+      await monitorExistingJob(savedJob);
+      return;
+    }
+
     const prompt = buildPrompt(config);
+    const seconds = getClipSeconds(config);
     if (promptBox) promptBox.value = prompt;
     polling = true;
     disableGenerate(true);
@@ -195,8 +244,8 @@
     try {
       await checkHealth();
       setProgress(10);
-      setStatus('Submitting your story to the video provider…', 'working');
-      const job = await requestGeneration(prompt);
+      setStatus(`Submitting your ${seconds}-second clip to the video provider…`, 'working');
+      const job = await requestGeneration(prompt, seconds);
       currentJobId = job.jobId;
       try {
         sessionStorage.setItem(LAST_JOB_KEY, currentJobId);
@@ -263,12 +312,7 @@
   if (savedJob && currentConfig && savedStoryId === String(currentConfig.id || '')) {
     void monitorExistingJob(savedJob);
   } else {
-    if (savedJob && savedStoryId !== String(currentConfig?.id || '')) {
-      try {
-        sessionStorage.removeItem(LAST_JOB_KEY);
-        sessionStorage.removeItem(LAST_JOB_STORY_KEY);
-      } catch {}
-    }
+    if (savedJob && savedStoryId !== String(currentConfig?.id || '')) clearSavedJob();
     setStatus(
       savedJob && !currentConfig
         ? `Last job ID: ${savedJob}. Return to the matching story in Studio to resume it.`
