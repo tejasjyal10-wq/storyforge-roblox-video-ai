@@ -15,7 +15,8 @@ const postgresRuntime = createOptionalPostgresJobRuntime({ database: sharedPostg
 const DATABASE_CONFIGURED = Boolean(postgresRuntime);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const JOB_PROVIDER = 'agnes';
-const MAX_JOB_ATTEMPTS = 4;
+// One initial submission plus seven delayed retries for transient queue-full responses.
+const MAX_JOB_ATTEMPTS = 8;
 
 const allowedOrigins = new Set(
   (process.env.STORYFORGE_ALLOWED_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000')
@@ -63,7 +64,8 @@ const GENERATION_LIMIT = 3;
 const GENERATION_WINDOW_MS = 60 * 60 * 1000;
 const MAX_PROVIDER_STATUS_CHECKS = 15;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const RETRY_DELAYS_MS = [30000, 60000, 120000];
+// Backoff totals 22.5 minutes. The retry is limited to Agnes' explicit 503 queue-full response.
+const RETRY_DELAYS_MS = [30000, 60000, 120000, 240000, 300000, 300000, 300000];
 const now = () => Date.now();
 const id = prefix => `${prefix}_${now()}_${crypto.randomBytes(4).toString('hex')}`;
 const providerReady = () => Boolean(KEY && KEY.trim());
