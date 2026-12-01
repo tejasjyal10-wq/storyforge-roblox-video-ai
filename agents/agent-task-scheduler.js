@@ -137,13 +137,13 @@ if (!started || !started.success) {
   };
 }
 
-const task = this.queue.dequeue();
+const task = started.task;
 
 if (!task) {
   return {
     success: false,
     taskId,
-    error: 'Unable to dequeue task.',
+    error: 'Started task was not returned by the queue.',
   };
 }
 
