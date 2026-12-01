@@ -47,11 +47,12 @@ function patchLifecycle(source) {
 
 function patchHtml(source, scriptName) {
   let result = source;
-  if (scriptName === 'storyforge-continuity.js' && result.includes('Longer multi-clip story assembly is not connected yet.')) {
-    result = result.replace(
-      'The connected Agnes video endpoint currently supports one clip of 4, 8, or 12 seconds. Longer multi-clip story assembly is not connected yet.',
-      'Each scene uses a separate 4, 8, or 12-second clip. StoryForge plans scenes first and generates them sequentially with shared character continuity.'
-    );
+  if (scriptName === 'storyforge-continuity.js') {
+    const oldStudioMessage = 'The connected Agnes video endpoint currently supports one clip of 4, 8, or 12 seconds. Longer multi-clip story assembly is not connected yet.';
+    const previousPatchedMessage = 'Each scene uses a separate 4, 8, or 12-second clip. StoryForge plans scenes first and generates them sequentially with shared character continuity.';
+    const currentStudioMessage = 'Each scene is a separate 4, 8, or 12-second clip. StoryForge plans the full movie, reviews every scene with the Master Supervisor, and uses controlled parallel video workers.';
+    if (result.includes(oldStudioMessage)) result = result.replace(oldStudioMessage, currentStudioMessage);
+    if (result.includes(previousPatchedMessage)) result = result.replace(previousPatchedMessage, currentStudioMessage);
   }
   if (result.includes(scriptName)) return result;
   const anchor = '</body>';

@@ -1,14 +1,35 @@
-StoryForge Continuity Engine v1
+StoryForge Multi-Agent Production Supervisor Update
 
-Files to upload to the existing repository root:
-- package.json (replace existing)
-- apply-continuity-updates.js (new)
-- README_CONTINUITY_ENGINE.md (new)
-- core/storyforge-continuity-api.js (new)
-- public/storyforge-continuity.js (new)
-- tests/continuity-engine.test.js (new)
-- .github/workflows/storyforge-continuity-tests.yml (new)
+Replace these existing files with the versions in this package:
+- README_CONTINUITY_ENGINE.md
+- CONTINUITY_ENGINE_MANIFEST.txt
+- core/storyforge-continuity-api.js
+- public/storyforge-continuity.js
+- tests/continuity-engine.test.js
+- apply-continuity-updates.js
+- .github/workflows/storyforge-continuity-tests.yml (replace if present; otherwise add)
 
-The startup patcher modifies existing server.js, core/postgres-job-lifecycle.js, public/studio.html, and public/production.html safely and idempotently. Do not replace or delete those existing files manually.
+Add this new file, preserving its folder:
+- agents/master-production-supervisor.js
 
-Video model stays Agnes Video 2.5 Flash. Planner uses Agnes 2.5 Flash chat; reference art uses Agnes Image 2.5 Flash.
+Keep all other existing repository files untouched. In particular, do not replace or delete:
+- package.json
+- server.js
+- core/postgres-job-lifecycle.js
+- public/studio.html
+- public/production.html
+- public/production.js
+- StoryForge_AI_Studio_Repair_v6.zip
+
+The existing package startup installer already mounts /api/continuity and injects public/storyforge-continuity.js into Studio and Production. This update includes a safe, idempotent patcher text update so the Studio does not incorrectly describe the new worker pool as sequential. The server-side generation path and PostgreSQL persistence remain in place. Keep package.json unchanged; its existing start/test scripts already invoke this installer.
+
+Workflow summary:
+1. Story Architect creates the complete Movie Bible and ordered scene plan.
+2. Dedicated Scene Production Agents draft scene prompts concurrently (maximum 3 planning requests at once).
+3. Master Production Supervisor reviews the complete prompt set and may request bounded corrections (maximum 2 review passes).
+4. Approved prompts receive a shared character/world/location/prop/timeline continuity contract.
+5. Production submits clips through a bounded 1–3 worker pool (default 2), persists each active job ID locally, and resumes saved jobs.
+
+Model configuration: planner/specialist/supervisor roles currently use AGNES_PLANNER_MODEL (default agnes-2.5-flash); generated clips continue using AGNES_VIDEO_MODEL (default agnes-video-2.5-flash). These are role-specialized calls to the configured model, not separate providers. Parallel video workers do not bypass provider capacity or rate limits.
+
+The existing .github workflow runs node --check and node --test for the continuity engine and supervisor agent.
