@@ -1,5 +1,7 @@
 'use strict';
 
+const { MasterProductionSupervisor } = require('../agents/master-production-supervisor');
+
 const MAX_STORY_SCENES = 10;
 const MAX_CHARACTERS = 8;
 const MAX_REFERENCE_IMAGES = 5;
@@ -52,6 +54,22 @@ function normalizePlan(raw, sceneCount, visualStyle = 'Cinematic 3D') {
       : []
   }));
 
+  const rawLocations = Array.isArray(bible.locations) ? bible.locations.slice(0, 12) : [];
+  const locations = rawLocations.map((location, index) => ({
+    id: cleanText(location?.id, `location_${index + 1}`, 80).replace(/[^a-zA-Z0-9_-]/g, '_'),
+    name: cleanText(location?.name, `Location ${index + 1}`, 100),
+    description: cleanText(location?.description, 'A location in the established story world.', 700),
+    visualRules: cleanText(location?.visualRules, 'Preserve the established architecture, colors, layout, and geography.', 500)
+  }));
+  const rawProps = Array.isArray(bible.props) ? bible.props.slice(0, 20) : [];
+  const props = rawProps.map((prop, index) => ({
+    id: cleanText(prop?.id, `prop_${index + 1}`, 80).replace(/[^a-zA-Z0-9_-]/g, '_'),
+    name: cleanText(prop?.name, `Prop ${index + 1}`, 100),
+    description: cleanText(prop?.description, 'A recurring story prop.', 500),
+    visualRules: cleanText(prop?.visualRules, 'Keep the same shape, color, scale, and details whenever it returns.', 350)
+  }));
+  const validLocationIds = new Set(locations.map(location => location.id));
+  const validPropIds = new Set(props.map(prop => prop.id));
   const rawScenes = Array.isArray(raw.scenes) ? raw.scenes : [];
   if (rawScenes.length !== requested) {
     throw new Error(`The planner returned ${rawScenes.length} scenes, but ${requested} were requested. Please retry.`);
@@ -70,6 +88,8 @@ function normalizePlan(raw, sceneCount, visualStyle = 'Cinematic 3D') {
       camera: cleanText(scene?.camera, 'Cinematic medium shot with clear subject movement.', 350),
       emotionalTone: cleanText(scene?.emotionalTone, 'Match the story beat.', 180),
       characterIds,
+      locationId: validLocationIds.has(cleanText(scene?.locationId, '', 80)) ? cleanText(scene.locationId, '', 80) : '',
+      propIds: Array.isArray(scene?.propIds) ? scene.propIds.map(value => cleanText(value, '', 80)).filter(value => validPropIds.has(value)).slice(0, 12) : [],
       continuityFromPrevious: cleanText(scene?.continuityFromPrevious, number === 1 ? 'Opening scene.' : 'Continue directly from the preceding scene.', 500),
       explicitChanges: Array.isArray(scene?.explicitChanges)
         ? scene.explicitChanges.map(item => cleanText(item, '', 350)).filter(Boolean).slice(0, 8)
@@ -98,7 +118,9 @@ function normalizePlan(raw, sceneCount, visualStyle = 'Cinematic 3D') {
       globalContinuityRules: Array.isArray(bible.globalContinuityRules)
         ? bible.globalContinuityRules.map(item => cleanText(item, '', 350)).filter(Boolean).slice(0, 12)
         : [],
-      characters
+      characters,
+      locations,
+      props
     },
     scenes
   };
@@ -143,6 +165,29 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
     return data;
   }
 
+  async function callChat({ system, user, maxTokens = 3500, temperature = 0.15 } = {}) {
+    const data = await providerRequest(`${base}/v1/chat/completions`, {
+      model: plannerModel,
+      temperature,
+      max_tokens: maxTokens,
+      messages: [
+        { role: 'system', content: String(system || '') },
+        { role: 'user', content: String(user || '') }
+      ]
+    });
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content) throw new Error('Agnes returned an empty response for a production agent.');
+    return content;
+  }
+
+  const productionSupervisor = new MasterProductionSupervisor({
+    callChat,
+    parseJson: parseModelJson,
+    normalizePlan,
+    model: plannerModel,
+    sceneConcurrency: 3
+  });
+
   router.post('/plan', async (req, res) => {
     const storyIdea = cleanText(req.body?.storyIdea, '', 12000);
     if (!storyIdea) return res.status(400).json({ error: 'Please provide a story idea before planning scenes.' });
@@ -155,32 +200,30 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
       : cleanText(req.body?.genre, 'Adventure', 160);
     const visualStyle = cleanText(req.body?.visualStyle, 'Roblox Cinematic', 160);
     const characterMode = cleanText(req.body?.characterMode, 'automatic', 40);
-    const system = [
-      'You are StoryForge Movie Planner. Plan one coherent short film before any video clips are generated.',
-      'Return ONLY valid JSON. Do not use markdown fences or add commentary.',
-      'Create a stable movie bible and exactly the requested number of scenes.',
-      'Characters belong to the movie, not to individual scenes. Give every recurring character a stable ID and detailed immutable appearance: face, hair, clothing, exact clothing colors, accessories, proportions, and distinguishing features.',
-      'Never change a recurring character design or outfit between scenes unless that specific scene explicitly requires a story-driven change. New characters must be introduced intentionally and assigned a stable ID.',
-      'Every scene must logically follow the previous scene. Keep one visual style, color palette, geography, and world design. Avoid time jumps or outfit changes unless explicitly described.',
-      'Do not create filler scenes. Divide the supplied story into exactly the requested number of meaningful beats. If the story is short, expand pacing and camera/action beats without inventing a conflicting plot.',
-      'JSON schema: {"movieBible":{"title":"string","worldDescription":"string","visualStyle":"string","colorPalette":"string","globalContinuityRules":["string"],"characters":[{"id":"character_1","name":"string","role":"string","appearance":"string","face":"string","hair":"string","clothing":"string","clothingColors":"string","accessories":"string","continuityRules":["string"]}]},"scenes":[{"number":1,"title":"string","setting":"string","action":"string","camera":"string","emotionalTone":"string","characterIds":["character_1"],"continuityFromPrevious":"string","explicitChanges":[],"characterChanges":[{"characterId":"character_1","reason":"string","resultingAppearance":"string","resultingClothing":"string","resultingClothingColors":"string","resultingHair":"string","resultingAccessories":"string"}],"endingFrameGoal":"string"}]}'
-    ].join('\n');
-    const user = `Story idea:\n${storyIdea}\n\nGenres: ${genres}\nVisual style: ${visualStyle}\nCharacter mode: ${characterMode}. If saved character descriptions are not included in this request, create a suitable cast for the story instead of pretending to load a saved character.\nNumber of scenes: exactly ${sceneCount}.\n\nCreate the movie bible first, then exactly ${sceneCount} ordered scene descriptions. Keep character IDs stable across all scenes.`;
+    const duration = [4, 8, 12].includes(Number(req.body?.duration)) ? Number(req.body.duration) : 8;
+    const continuityLock = req.body?.continuityLock !== false;
+    const audio = req.body?.audio && typeof req.body.audio === 'object' ? req.body.audio : {};
 
     try {
-      const data = await providerRequest(`${base}/v1/chat/completions`, {
-        model: plannerModel,
-        temperature: 0.15,
-        max_tokens: 6000,
-        messages: [{ role: 'system', content: system }, { role: 'user', content: user }]
+      const production = await productionSupervisor.run({
+        storyIdea,
+        sceneCount,
+        genres,
+        visualStyle,
+        characterMode,
+        seconds: duration,
+        continuityLock,
+        audio
       });
-      const content = data?.choices?.[0]?.message?.content;
-      const parsed = parseModelJson(content);
-      const plan = normalizePlan(parsed, sceneCount, visualStyle);
-      return res.json({ ok: true, plannerModel, ...plan });
+      return res.json({
+        ok: true,
+        plannerModel,
+        supervisorModel: plannerModel,
+        ...production
+      });
     } catch (error) {
-      console.error('[StoryForge continuity] Story planning failed:', error.message);
-      return res.status(502).json({ error: `Story planning failed: ${error.message}` });
+      console.error('[StoryForge continuity] Supervised production planning failed:', error.message);
+      return res.status(502).json({ error: `Supervised story planning failed: ${error.message}` });
     }
   });
 
