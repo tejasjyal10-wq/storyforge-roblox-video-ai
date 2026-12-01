@@ -5,8 +5,8 @@
   "description": "StoryForge website with continuity-aware scene planning and sequential video clip generation",
   "main": "server.js",
   "scripts": {
-    "start": "node apply-continuity-updates.js && node server.js",
-    "test": "node apply-continuity-updates.js && node --test"
+    "start": "node apply-storyforge-brain-engine-v3.js && node server.js",
+    "test": "node apply-storyforge-brain-engine-v3.js && node --test"
   },
   "dependencies": {
     "express": "^4.21.2",
