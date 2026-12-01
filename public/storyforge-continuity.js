@@ -54,8 +54,8 @@
     wrapper.innerHTML = `
       <label for="storySceneCount">NUMBER OF SCENES</label>
       <select id="storySceneCount" name="storySceneCount" style="width:100%;margin:8px 0 10px">
-        <option value="1" selected>1 scene</option><option value="2">2 scenes</option><option value="3">3 scenes</option>
-        <option value="5">5 scenes</option><option value="8">8 scenes</option><option value="10">10 scenes</option><option value="custom">Custom</option>
+        <option value="1">1 scene</option><option value="2">2 scenes</option><option value="3">3 scenes</option>
+        <option value="5" selected>5 scenes</option><option value="8">8 scenes</option><option value="10">10 scenes</option><option value="custom">Custom</option>
       </select>
       <div id="storyCustomSceneCountWrap" hidden>
         <label for="storyCustomSceneCount">CUSTOM SCENE COUNT (1–${MAX_SCENES})</label>
@@ -69,6 +69,15 @@
         <input id="storyCharacterReference" type="checkbox" checked style="width:auto;margin-top:3px">
         <span><strong>Create one shared character reference sheet</strong><small style="display:block;opacity:.8">One image-generation request reused for each scene. Provider pricing or quota may apply.</small></span>
       </label>
+      <div style="margin:12px 0">
+        <label for="storyVideoWorkers">PARALLEL VIDEO WORKERS</label>
+        <select id="storyVideoWorkers" style="width:100%;margin:8px 0">
+          <option value="1">1 worker — safer, slower</option>
+          <option value="2" selected>2 workers — recommended</option>
+          <option value="3">3 workers — higher provider load</option>
+        </select>
+        <small style="display:block;opacity:.78">Workers generate different scenes at the same time. Provider capacity and queue limits still apply.</small>
+      </div>
       <p id="storySceneEstimate" style="margin:8px 0 0;opacity:.8;font-size:.9em">Estimated total: 8 seconds.</p>
       <p style="margin:6px 0 0;opacity:.68;font-size:.82em">Each scene is a separate 4, 8, or 12-second clip. Up to 10 scenes per story in this release.</p>`;
     field.insertAdjacentElement('afterend', wrapper);
@@ -78,6 +87,7 @@
     const customInput = wrapper.querySelector('#storyCustomSceneCount');
     const lockInput = wrapper.querySelector('#storyContinuityLock');
     const referenceInput = wrapper.querySelector('#storyCharacterReference');
+    const workerInput = wrapper.querySelector('#storyVideoWorkers');
     const estimate = wrapper.querySelector('#storySceneEstimate');
 
     function count() {
@@ -90,7 +100,7 @@
       const seconds = Number(duration.value) || 8;
       estimate.textContent = `Estimated total: ${count() * seconds} seconds (${count()} clips × ${seconds} seconds).`;
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ sceneCount: sceneSelect.value, customSceneCount: customInput.value, continuityLock: lockInput.checked, generateCharacterReference: referenceInput.checked }));
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ sceneCount: sceneSelect.value, customSceneCount: customInput.value, continuityLock: lockInput.checked, generateCharacterReference: referenceInput.checked, videoWorkers: workerInput.value }));
       } catch {}
     }
     try {
@@ -99,8 +109,9 @@
       if (saved.customSceneCount) customInput.value = saved.customSceneCount;
       if (typeof saved.continuityLock === 'boolean') lockInput.checked = saved.continuityLock;
       if (typeof saved.generateCharacterReference === 'boolean') referenceInput.checked = saved.generateCharacterReference;
+      if ([1, 2, 3].includes(Number(saved.videoWorkers))) workerInput.value = String(saved.videoWorkers);
     } catch {}
-    [sceneSelect, customInput, lockInput, referenceInput, duration].forEach(element => {
+    [sceneSelect, customInput, lockInput, referenceInput, workerInput, duration].forEach(element => {
       element.addEventListener('input', update);
       element.addEventListener('change', update);
     });
@@ -145,6 +156,7 @@
         sceneCount,
         continuityLock: lockInput.checked,
         generateCharacterReference: lockInput.checked && referenceInput.checked,
+        videoWorkers: Math.max(1, Math.min(3, Number(workerInput.value) || 2)),
         createdAt: new Date().toISOString(),
         status: 'ready'
       };
@@ -183,8 +195,17 @@
     let state = readBatch(config) || {
       version: 1, storyId: config.id, status: 'not_started', sceneCount: total,
       plan: null, referenceImageUrl: null, nextSceneIndex: 0, currentJobId: null,
-      completedScenes: [], lastError: null
+      completedScenes: [], inFlightJobs: {}, sceneAttempts: {}, workerStatuses: {}, lastError: null
     };
+    if (!state.inFlightJobs || typeof state.inFlightJobs !== 'object' || Array.isArray(state.inFlightJobs)) state.inFlightJobs = {};
+    if (!state.sceneAttempts || typeof state.sceneAttempts !== 'object') state.sceneAttempts = {};
+    if (!state.workerStatuses || typeof state.workerStatuses !== 'object') state.workerStatuses = {};
+    if (state.currentJobId && !Object.keys(state.inFlightJobs).length) {
+      const legacyIndex = Math.max(0, Math.min(total - 1, state.currentSceneNumber ? Number(state.currentSceneNumber) - 1 : Number(state.nextSceneIndex) || 0));
+      state.inFlightJobs[String(legacyIndex)] = { jobId: state.currentJobId, prompt: state.currentPrompt || '', title: state.plan?.scenes?.[legacyIndex]?.title || `Scene ${legacyIndex + 1}`, submittedAt: new Date().toISOString(), status: 'generating' };
+      state.currentJobId = null;
+      state.legacyJobMigrated = true;
+    }
     let busy = false;
 
     function setStatus(message, kind = 'info') {
@@ -196,7 +217,8 @@
       if (progressText) progressText.textContent = `${Math.round(safe)}%`;
       if (progressFill) progressFill.style.width = `${safe}%`;
     }
-    function persist() { saveBatch(config, state); }
+    function persist() { saveBatch(config, state); state.legacyJobMigrated = false; }
+    if (state.legacyJobMigrated) persist();
 
     async function api(url, options = {}) {
       const response = await fetch(url, {
@@ -214,12 +236,13 @@
       persist();
       const data = await api('/api/continuity/plan', {
         method: 'POST',
-        body: JSON.stringify({ storyIdea: config.storyIdea, genres: config.genres, visualStyle: config.visualStyle, characterMode: config.characterMode, sceneCount: total })
+        body: JSON.stringify({ storyIdea: config.storyIdea, genres: config.genres, visualStyle: config.visualStyle, characterMode: config.characterMode, sceneCount: total, duration: seconds, continuityLock: config.continuityLock !== false, audio: config.audio || {} })
       });
-      if (!data.ok || !data.movieBible || !Array.isArray(data.scenes) || data.scenes.length !== total) {
+      if (!data.ok || !data.movieBible || !Array.isArray(data.scenes) || data.scenes.length !== total || !Array.isArray(data.scenePrompts) || data.scenePrompts.length !== total || data.agentReport?.supervisor?.status !== 'approved') {
         throw new Error('The planner did not return the complete requested scene plan. No clips were submitted.');
       }
-      state.plan = { movieBible: data.movieBible, scenes: data.scenes, plannerModel: data.plannerModel };
+      state.plan = { movieBible: data.movieBible, scenes: data.scenes, scenePrompts: data.scenePrompts, agentReport: data.agentReport, plannerModel: data.plannerModel, supervisorModel: data.supervisorModel };
+      state.supervisorStatus = 'approved';
       state.status = 'planned';
       persist();
       renderMovieBible();
@@ -253,10 +276,24 @@
       if (!state.plan) return;
       const bible = state.plan.movieBible;
       const chars = bible.characters.map(character => `<li><strong>${esc(character.name)}</strong> — ${esc(character.appearance)} <br><span style="opacity:.8">Clothing: ${esc(character.clothing)} (${esc(character.clothingColors)}) · Hair: ${esc(character.hair)}</span></li>`).join('');
-      panel.innerHTML = `<h2 style="margin-top:0">Movie Memory — ${esc(bible.title)}</h2><p>${esc(bible.worldDescription)}</p><p><strong>Visual style:</strong> ${esc(bible.visualStyle)} · <strong>Palette:</strong> ${esc(bible.colorPalette)}</p><h3>Locked Characters</h3><ul>${chars || '<li>No named characters were returned by the planner.</li>'}</ul><p><strong>Scenes planned:</strong> ${state.plan.scenes.length}${state.referenceImageUrl ? ' · Shared character reference ready' : ''}</p>`;
+      const report = state.plan.agentReport || {};
+      const agents = Array.isArray(report.sceneAgents) ? report.sceneAgents : [];
+      const agentRows = agents.map(agent => `<li>Scene ${esc(agent.sceneNumber)} — ${esc(agent.role)}: <strong>${esc(agent.status)}</strong></li>`).join('');
+      const review = report.supervisor || {};
+      const reviewNotes = Array.isArray(review.issues) && review.issues.length
+        ? `<ul>${review.issues.map(issue => `<li>Scene ${esc(issue.sceneNumber || '—')}: ${esc(issue.description)}</li>`).join('')}</ul>`
+        : '<p style="opacity:.8">No blocking continuity issues were reported.</p>';
+      const completedNumbers = new Set((state.completedScenes || []).map(clip => Number(clip.number)));
+      const workerRows = state.plan.scenes.map((scene, index) => {
+        const live = state.workerStatuses?.[String(index + 1)] || (completedNumbers.has(index + 1) ? 'completed' : 'waiting');
+        return `<li>Scene ${index + 1} — <strong>${esc(live)}</strong></li>`;
+      }).join('');
+      panel.innerHTML = `<h2 style="margin-top:0">Movie Memory — ${esc(bible.title)}</h2><p>${esc(bible.worldDescription)}</p><p><strong>Visual style:</strong> ${esc(bible.visualStyle)} · <strong>Palette:</strong> ${esc(bible.colorPalette)}</p><h3>Locked Characters</h3><ul>${chars || '<li>No named characters were returned by the planner.</li>'}</ul><h3>Production AI Team</h3><p><strong>Story Architect:</strong> ${esc(report.storyArchitect?.status || 'not available')} · <strong>Scene Agents:</strong> ${agents.length}/${state.plan.scenes.length} prepared</p><ul>${agentRows}</ul><h3>Master Supervisor</h3><p><strong>Status:</strong> ${esc(review.status || 'not reviewed')} · <strong>Review passes:</strong> ${esc(review.reviewPasses || 0)}</p><p>${esc(review.summary || '')}</p>${reviewNotes}<h3>Live Video Worker Status</h3><ul>${workerRows}</ul><p><strong>Scenes planned:</strong> ${state.plan.scenes.length}${state.referenceImageUrl ? ' · Shared character reference ready' : ''} · <strong>Video workers:</strong> ${Math.max(1, Math.min(3, Number(config.videoWorkers) || 2))}</p>`;
     }
 
     function buildScenePrompt(scene, index) {
+      const prepared = state.plan?.scenePrompts?.[index]?.prompt;
+      if (typeof prepared === 'string' && prepared.trim()) return prepared;
       const bible = state.plan.movieBible;
       const allCharacters = bible.characters || [];
       const activeIds = new Set((scene.characterIds || []).length ? scene.characterIds : allCharacters.map(character => character.id));
@@ -343,7 +380,7 @@
         videoSection?.appendChild(gallery);
       }
       gallery.innerHTML = `<h2 style="margin-top:0">Generated Scene Clips (${state.completedScenes.length}/${total})</h2><p style="opacity:.75">Each scene is a separate video clip. This release does not yet stitch the clips into one MP4.</p>`;
-      for (const clip of state.completedScenes) {
+      for (const clip of [...state.completedScenes].sort((a, b) => a.number - b.number)) {
         const card = document.createElement('article');
         card.style.cssText = 'margin:14px 0;padding:12px;border:1px solid #34445d;border-radius:12px';
         const heading = document.createElement('h3');
@@ -379,60 +416,132 @@
           const restart = window.confirm('This story has already been generated. Start a new set of clips?');
           if (!restart) return;
           localStorage.removeItem(batchKey(config));
-          state = { version: 1, storyId: config.id, status: 'not_started', sceneCount: total, plan: null, referenceImageUrl: null, nextSceneIndex: 0, currentJobId: null, completedScenes: [], lastError: null };
+          state = { version: 2, storyId: config.id, status: 'not_started', sceneCount: total, plan: null, referenceImageUrl: null, nextSceneIndex: 0, currentJobId: null, completedScenes: [], inFlightJobs: {}, sceneAttempts: {}, workerStatuses: {}, lastError: null };
         }
         if (!state.plan) await createPlan();
         renderMovieBible();
         if (config.continuityLock && config.generateCharacterReference) await createReferenceSheet();
 
-        while (state.nextSceneIndex < total) {
-          const index = state.nextSceneIndex;
+        const workerLimit = Math.max(1, Math.min(3, Number(config.videoWorkers) || 2));
+        const deadline = Date.now() + MONITOR_WINDOW_MS;
+        const completedNumbers = () => new Set(state.completedScenes.map(clip => Number(clip.number)));
+        const activeEntries = () => Object.entries(state.inFlightJobs || {});
+        const nextPendingScenes = () => {
+          const done = completedNumbers();
+          const active = new Set(activeEntries().map(([key]) => Number(key)));
+          return Array.from({ length: total }, (_, index) => index).filter(index => !done.has(index + 1) && !active.has(index));
+        };
+        function syncNextSceneIndex() {
+          const done = completedNumbers();
+          let index = 0;
+          while (index < total && done.has(index + 1)) index += 1;
+          state.nextSceneIndex = index;
+        }
+        async function submitScene(index) {
           const scene = state.plan.scenes[index];
-          let videoUrl = null;
-          if (state.currentJobId) {
-            try {
-              videoUrl = await pollJob(state.currentJobId, index + 1);
-            } catch (error) {
-              if (error.permanent) {
-                state.lastError = error.message;
-                state.currentJobId = null;
-                state.status = 'scene_failed_retry_ready';
-                persist();
-              } else {
-                state.lastError = error.message;
-                state.status = 'paused';
-                persist();
-              }
-              throw error;
-            }
-          } else {
-            const prompt = buildScenePrompt(scene, index);
-            if (promptBox) promptBox.value = prompt;
-            state.status = 'submitting_scene';
-            state.currentSceneNumber = index + 1;
-            state.currentPrompt = prompt;
-            persist();
-            setStatus(`Submitting scene ${index + 1} of ${total}…`, 'working');
-            const payload = { prompt, seconds, aspect_ratio: '16:9' };
-            if (state.referenceImageUrl) payload.reference_images = [state.referenceImageUrl];
-            const job = await api('/api/generate', { method: 'POST', body: JSON.stringify(payload) });
-            if (!job.jobId) throw new Error('The generation service did not return a job ID.');
-            state.currentJobId = job.jobId;
-            state.status = 'generating_scene';
-            persist();
-            videoUrl = await pollJob(job.jobId, index + 1);
-          }
-          state.completedScenes.push({ number: index + 1, title: scene.title, videoUrl, prompt: state.currentPrompt || buildScenePrompt(scene, index), seconds });
+          const prompt = buildScenePrompt(scene, index);
+          state.workerStatuses[String(index + 1)] = 'submitting';
+          renderMovieBible();
+          state.status = 'submitting_scenes';
+          persist();
+          if (promptBox) promptBox.value = prompt;
+          const payload = { prompt, seconds, aspect_ratio: '16:9' };
+          if (state.referenceImageUrl) payload.reference_images = [state.referenceImageUrl];
+          const job = await api('/api/generate', { method: 'POST', body: JSON.stringify(payload) });
+          if (!job.jobId) throw new Error(`The generation service did not return a job ID for Scene ${index + 1}.`);
+          state.sceneAttempts[String(index)] = (Number(state.sceneAttempts[String(index)]) || 0) + 1;
+          state.inFlightJobs[String(index)] = {
+            jobId: job.jobId,
+            prompt,
+            title: scene.title,
+            submittedAt: new Date().toISOString(),
+            status: job.status || 'queued'
+          };
+          state.workerStatuses[String(index + 1)] = 'generating';
+          renderMovieBible();
           state.currentJobId = null;
-          state.currentPrompt = null;
-          state.nextSceneIndex = index + 1;
-          state.status = 'running';
-          state.lastError = null;
+          state.status = 'generating_scenes';
+          persist();
+        }
+        async function inspectScene(index, entry) {
+          const data = await api(`/api/jobs/${encodeURIComponent(entry.jobId)}`);
+          if (data.status === 'completed' && data.videoUrl) {
+            if (!state.completedScenes.some(clip => Number(clip.number) === index + 1)) {
+              state.completedScenes.push({ number: index + 1, title: entry.title || state.plan.scenes[index].title, videoUrl: data.videoUrl, prompt: entry.prompt || buildScenePrompt(state.plan.scenes[index], index), seconds });
+            }
+            delete state.inFlightJobs[String(index)];
+            state.workerStatuses[String(index + 1)] = 'completed';
+            return null;
+          }
+          if (data.status === 'failed' || data.status === 'cancelled') {
+            delete state.inFlightJobs[String(index)];
+            state.workerStatuses[String(index + 1)] = 'failed — ready to retry';
+            return `Scene ${index + 1} failed: ${data.error || 'The provider did not complete this scene.'}`;
+          }
+          entry.status = data.status || entry.status || 'processing';
+          entry.retryAfterMs = Number(data.retryAfterMs) || 0;
+          state.inFlightJobs[String(index)] = entry;
+          return null;
+        }
+
+        if (state.currentJobId && !Object.keys(state.inFlightJobs).length) {
+          const legacyIndex = Math.max(0, Math.min(total - 1, state.currentSceneNumber ? Number(state.currentSceneNumber) - 1 : Number(state.nextSceneIndex) || 0));
+          state.inFlightJobs[String(legacyIndex)] = { jobId: state.currentJobId, prompt: state.currentPrompt || '', title: state.plan.scenes[legacyIndex].title, submittedAt: new Date().toISOString(), status: 'generating' };
+          state.currentJobId = null;
+          persist();
+        }
+
+        while (state.completedScenes.length < total) {
+          if (Date.now() >= deadline) {
+            state.status = 'paused';
+            persist();
+            const paused = new Error('Monitoring paused after 45 minutes. Every active job ID and completed scene remains saved. Press RESUME STORY GENERATION to reconnect without deliberately duplicating submitted jobs.');
+            paused.monitoringPaused = true;
+            throw paused;
+          }
+
+          const availableSlots = Math.max(0, workerLimit - activeEntries().length);
+          const pending = nextPendingScenes().slice(0, availableSlots);
+          if (pending.length) {
+            setStatus(`Master Supervisor is assigning ${pending.length} scene(s) to the video worker pool…`, 'working');
+            const submissions = await Promise.allSettled(pending.map(index => submitScene(index)));
+            const submitErrors = submissions.filter(item => item.status === 'rejected').map(item => item.reason?.message || 'A scene could not be submitted.');
+            if (submitErrors.length) {
+              state.lastError = submitErrors.join(' ');
+              persist();
+              throw new Error(`${submitErrors.join(' ')} Submitted scenes remain saved and will be resumed safely.`);
+            }
+          }
+
+          const entries = activeEntries();
+          if (!entries.length && !nextPendingScenes().length) break;
+          const pollResults = await Promise.all(entries.map(async ([key, entry]) => ({
+            index: Number(key),
+            error: await inspectScene(Number(key), entry)
+          })));
+          const failures = pollResults.map(result => result.error).filter(Boolean);
+          syncNextSceneIndex();
           persist();
           renderGallery();
-          setProgress((state.completedScenes.length / total) * 100);
+          renderMovieBible();
+          const completed = state.completedScenes.length;
+          const active = activeEntries().length;
+          const progress = ((completed + (active ? 0.35 * active : 0)) / total) * 100;
+          setProgress(progress);
+          if (failures.length) {
+            state.status = 'scene_failed_retry_ready';
+            state.lastError = failures.join(' ');
+            persist();
+            throw new Error(`${failures.join(' ')} Other running scenes remain saved. Press RESUME / RETRY to continue.`);
+          }
+          if (completed >= total) break;
+          setStatus(`Master Supervisor monitoring production: ${completed}/${total} scenes complete · ${active} video worker(s) active.`, 'working');
+          await wait(POLL_INTERVAL_MS);
         }
+        syncNextSceneIndex();
         state.status = 'completed';
+        state.currentJobId = null;
+        state.inFlightJobs = {};
         state.lastError = null;
         persist();
         renderGallery();
@@ -446,7 +555,7 @@
       } finally {
         busy = false;
         button.disabled = false;
-        button.textContent = state.status === 'completed' ? 'GENERATE ANOTHER VERSION' : state.currentJobId ? 'RESUME STORY GENERATION' : state.nextSceneIndex ? 'RETRY / CONTINUE STORY' : 'GENERATE STORY VIDEO';
+        button.textContent = state.status === 'completed' ? 'GENERATE ANOTHER VERSION' : Object.keys(state.inFlightJobs || {}).length ? 'RESUME STORY GENERATION' : state.nextSceneIndex ? 'RETRY / CONTINUE STORY' : 'GENERATE STORY VIDEO';
       }
     }
 
@@ -462,10 +571,10 @@
       setProgress(100);
       setStatus(`All ${total} scene clips were generated.`, 'success');
       button.textContent = 'GENERATE ANOTHER VERSION';
-    } else if (state.currentJobId || state.nextSceneIndex > 0 || state.plan) {
+    } else if (Object.keys(state.inFlightJobs || {}).length || state.currentJobId || state.nextSceneIndex > 0 || state.plan) {
       setProgress((state.completedScenes.length / total) * 100);
       setStatus(`Saved story progress: ${state.completedScenes.length} of ${total} scene clips completed. Press RESUME STORY GENERATION to continue.`, 'info');
-      button.textContent = 'RESUME STORY GENERATION';
+      button.textContent = Object.keys(state.inFlightJobs || {}).length ? 'RESUME STORY GENERATION' : 'RETRY / CONTINUE STORY';
     } else {
       setStatus(`Ready to plan ${total} scenes. Character continuity is ${config.continuityLock ? 'locked' : 'not locked'}.`, 'info');
       button.textContent = 'GENERATE STORY VIDEO';
