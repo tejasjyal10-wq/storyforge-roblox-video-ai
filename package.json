@@ -5,10 +5,10 @@
   "description": "StoryForge website with continuity-aware scene planning and sequential video clip generation",
   "main": "server.js",
   "scripts": {
-    "prestart": "node apply-storyforge-production-reliability-v4.js",
+    "prestart": "node apply-storyforge-main-repair-v1.js && node apply-storyforge-production-reliability-v4.js",
     "start": "node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node apply-storyforge-server-engine-v6.js && node server.js",
-    "pretest": "node apply-storyforge-production-reliability-v4.js --test-fixes",
-    "test": "node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node apply-storyforge-server-engine-v6.js && node --test"
+    "pretest": "node apply-storyforge-main-repair-v1.js && node apply-storyforge-production-reliability-v4.js --test-fixes",
+    "test": "node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node --test && node apply-storyforge-server-engine-v6.js"
   },
   "dependencies": {
     "express": "^4.21.2",
