@@ -6,9 +6,9 @@
   "main": "server.js",
   "scripts": {
     "prestart": "node apply-storyforge-production-reliability-v4.js",
-    "start": "node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node server.js",
+    "start": "node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node apply-storyforge-server-engine-v6.js && node server.js",
     "pretest": "node apply-storyforge-production-reliability-v4.js --test-fixes",
-    "test": "node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node --test"
+    "test": "node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node apply-storyforge-server-engine-v6.js && node --test"
   },
   "dependencies": {
     "express": "^4.21.2",
