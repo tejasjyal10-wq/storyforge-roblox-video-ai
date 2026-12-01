@@ -1,4 +1,3 @@
-
 'use strict';
 
 class AgentTaskScheduler {
@@ -40,21 +39,15 @@ class AgentTaskScheduler {
 
     for (const task of readyTasks) {
       const taskId = this.getTaskId(task);
-
       const result = this.queue.enqueue({
         taskId,
         title: task.title || task.name || taskId,
         payload: task,
         priority: task.priority || 0,
-        metadata: {
-          planId,
-          ...(task.metadata || {}),
-        },
+        metadata: { planId, ...(task.metadata || {}) },
       });
 
-      if (!result || !result.success) {
-        continue;
-      }
+      if (!result || !result.success) continue;
 
       this.scheduled.set(taskId, {
         taskId,
@@ -63,132 +56,75 @@ class AgentTaskScheduler {
         status: 'queued',
         queuedAt: new Date().toISOString(),
       });
-
       taskIds.push(taskId);
     }
 
     const existing = this.planTaskMap.get(planId) || [];
-    this.planTaskMap.set(
-      planId,
-      [...new Set([...existing, ...taskIds])]
-    );
-
+    this.planTaskMap.set(planId, [...new Set([...existing, ...taskIds])]);
     return taskIds;
   }
 
   schedulePlan(planId) {
     const plan = this.getPlan(planId);
-
-    if (!plan) {
-      return {
-        success: false,
-        error: 'Plan not found.',
-      };
-    }
-
+    if (!plan) return { success: false, error: 'Plan not found.' };
     if (this.planTaskMap.has(planId)) {
-      return {
-        success: false,
-        error: 'Plan already registered.',
-      };
+      return { success: false, error: 'Plan already registered.' };
     }
 
     const taskIds = this.scheduleReadyTasks(planId);
-
-    this.planTaskMap.set(
-      planId,
-      this.planTaskMap.get(planId) || taskIds
-    );
-
-    return {
-      success: true,
-      planId,
-      scheduled: taskIds.length,
-      taskIds,
-    };
+    this.planTaskMap.set(planId, this.planTaskMap.get(planId) || taskIds);
+    return { success: true, planId, scheduled: taskIds.length, taskIds };
   }
 
   dispatchNext() {
     const queued = this.queue.peek();
-
-    if (!queued) {
-      return {
-        success: false,
-        error: 'Queue is empty.',
-      };
-    }
+    if (!queued) return { success: false, error: 'Queue is empty.' };
 
     const taskId = queued.taskId;
-
     if (this.active.has(taskId)) {
-      return {
-        success: false,
-        error: 'Task is already active.',
-      };
+      return { success: false, error: 'Task is already active.' };
     }
 
+    // startTask removes the item from the queue and returns that exact task.
+    // Do not call dequeue() afterwards: that would remove a different task.
     const started = this.queue.startTask(taskId);
+    if (!started || !started.success) {
+      return { success: false, taskId, error: 'Unable to start task.' };
+    }
 
-if (!started || !started.success) {
-  return {
-    success: false,
-    taskId,
-    error: 'Unable to start task.',
-  };
-}
-
-const task = started.task;
-
-if (!task) {
-  return {
-    success: false,
-    taskId,
-    error: 'Started task was not returned by the queue.',
-  };
-}
+    const task = started.task;
+    if (!task) {
+      return {
+        success: false,
+        taskId,
+        error: 'Started task was not returned by the queue.',
+      };
+    }
 
     const assignmentResult = this.router.assignTask({
       taskId,
       title: task.title,
       requiredCapabilities:
-        task.payload?.requiredCapabilities ||
-        task.payload?.capabilities ||
-        [],
+        task.payload?.requiredCapabilities || task.payload?.capabilities || [],
       priority: task.priority || 0,
-      metadata: {
-        ...(task.metadata || {}),
-        scheduler: true,
-      },
+      metadata: { ...(task.metadata || {}), scheduler: true },
     });
 
     if (!assignmentResult || !assignmentResult.success) {
-      this.queue.failTask(
-        taskId,
-        assignmentResult?.error || 'Assignment failed.'
-      );
-
+      const message = assignmentResult?.error || 'Assignment failed.';
+      this.queue.failTask(taskId, message);
       const scheduled = this.scheduled.get(taskId);
-
-      if (scheduled) {
-        scheduled.status = 'assignment_failed';
-      }
-
+      if (scheduled) scheduled.status = 'assignment_failed';
       this.failed.set(taskId, {
         taskId,
         status: 'assignment_failed',
-        error: assignmentResult?.error || 'Assignment failed.',
+        error: message,
         failedAt: new Date().toISOString(),
       });
-
-      return {
-        success: false,
-        taskId,
-        error: assignmentResult?.error || 'Assignment failed.',
-      };
+      return { success: false, taskId, error: message };
     }
 
     const assignment = assignmentResult.assignment;
-
     const activeTask = {
       taskId,
       planId: task.metadata?.planId || null,
@@ -200,19 +136,14 @@ if (!task) {
     };
 
     this.active.set(taskId, activeTask);
-
     const scheduled = this.scheduled.get(taskId);
-
     if (scheduled) {
       scheduled.status = 'running';
       scheduled.assignmentId = assignment.id;
     }
 
     if (activeTask.planId) {
-      this.planner.startTask(
-        activeTask.planId,
-        task.payload.id || taskId
-      );
+      this.planner.startTask(activeTask.planId, task.payload.id || taskId);
     }
 
     return {
@@ -226,19 +157,11 @@ if (!task) {
 
   dispatchAvailable(limit = Infinity) {
     const results = [];
-
-    while (
-      results.length < limit &&
-      this.queue.getQueuedTasks().length > 0
-    ) {
+    while (results.length < limit && this.queue.getQueuedTasks().length > 0) {
       const result = this.dispatchNext();
       results.push(result);
-
-      if (!result.success) {
-        break;
-      }
+      if (!result.success) break;
     }
-
     return {
       success: true,
       dispatched: results.filter((result) => result.success).length,
@@ -248,39 +171,19 @@ if (!task) {
 
   refreshPlan(planId) {
     const taskIds = this.scheduleReadyTasks(planId);
-
-    return {
-      success: true,
-      planId,
-      newlyScheduled: taskIds.length,
-      taskIds,
-    };
+    return { success: true, planId, newlyScheduled: taskIds.length, taskIds };
   }
 
   completeTask(taskId, result = null) {
     const activeTask = this.active.get(taskId);
-
-    if (!activeTask) {
-      return {
-        success: false,
-        error: 'Task is not active.',
-      };
-    }
+    if (!activeTask) return { success: false, error: 'Task is not active.' };
 
     const queueResult = this.queue.completeTask(taskId, result);
-
     if (!queueResult || !queueResult.success) {
-      return {
-        success: false,
-        error: 'Queue could not complete task.',
-      };
+      return { success: false, error: 'Queue could not complete task.' };
     }
 
-    this.router.completeAssignment(
-      activeTask.assignment.id,
-      result
-    );
-
+    this.router.completeAssignment(activeTask.assignment.id, result);
     if (activeTask.planId) {
       this.planner.completeTask(
         activeTask.planId,
@@ -292,49 +195,23 @@ if (!task) {
     activeTask.status = 'completed';
     activeTask.completedAt = new Date().toISOString();
     activeTask.result = result;
-
     this.completed.set(taskId, activeTask);
     this.active.delete(taskId);
 
     const scheduled = this.scheduled.get(taskId);
+    if (scheduled) scheduled.status = 'completed';
 
-    if (scheduled) {
-      scheduled.status = 'completed';
-    }
-
-    const refreshed = activeTask.planId
-      ? this.refreshPlan(activeTask.planId)
-      : null;
-
-    return {
-      success: true,
-      taskId,
-      status: 'completed',
-      result,
-      refreshed,
-    };
+    const refreshed = activeTask.planId ? this.refreshPlan(activeTask.planId) : null;
+    return { success: true, taskId, status: 'completed', result, refreshed };
   }
 
   failTask(taskId, error) {
     const activeTask = this.active.get(taskId);
+    if (!activeTask) return { success: false, error: 'Task is not active.' };
 
-    if (!activeTask) {
-      return {
-        success: false,
-        error: 'Task is not active.',
-      };
-    }
-
-    const message =
-      error instanceof Error ? error.message : String(error);
-
+    const message = error instanceof Error ? error.message : String(error);
     this.queue.failTask(taskId, message);
-
-    this.router.failAssignment(
-      activeTask.assignment.id,
-      message
-    );
-
+    this.router.failAssignment(activeTask.assignment.id, message);
     if (activeTask.planId) {
       this.planner.failTask(
         activeTask.planId,
@@ -346,22 +223,12 @@ if (!task) {
     activeTask.status = 'failed';
     activeTask.error = message;
     activeTask.failedAt = new Date().toISOString();
-
     this.failed.set(taskId, activeTask);
     this.active.delete(taskId);
 
     const scheduled = this.scheduled.get(taskId);
-
-    if (scheduled) {
-      scheduled.status = 'failed';
-    }
-
-    return {
-      success: true,
-      taskId,
-      status: 'failed',
-      error: message,
-    };
+    if (scheduled) scheduled.status = 'failed';
+    return { success: true, taskId, status: 'failed', error: message };
   }
 
   getTask(taskId) {
@@ -382,8 +249,14 @@ if (!task) {
   }
 
   getStats() {
+    // `scheduled` means queued and waiting to be dispatched, not all tasks
+    // ever seen by the scheduler. Completed/running/failed totals are tracked
+    // separately so the counters describe the current lifecycle accurately.
+    const queuedCount = Array.from(this.scheduled.values())
+      .filter((task) => task.status === 'queued').length;
+
     return {
-      scheduled: this.scheduled.size,
+      scheduled: queuedCount,
       active: this.active.size,
       completed: this.completed.size,
       failed: this.failed.size,
@@ -397,12 +270,8 @@ if (!task) {
     this.completed.clear();
     this.failed.clear();
     this.planTaskMap.clear();
-
-    return {
-      success: true,
-    };
+    return { success: true };
   }
 }
 
 module.exports = AgentTaskScheduler;
-    
