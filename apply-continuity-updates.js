@@ -2,6 +2,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
+const { applyStoryPlanningPatches } = require('./apply-story-planning-repair');
 
 const ROOT = __dirname;
 const MARKER = 'STORYFORGE_CONTINUITY_ENGINE_V1';
@@ -19,8 +21,8 @@ function patchServer(source) {
     ['versionId: job.versionId || null,', "versionId: job.versionId || null,\n    referenceImages: Array.isArray(job.referenceImages) ? job.referenceImages.slice(0, 5) : [],", 'persisted reference settings'],
     ["body: JSON.stringify({ model: MODEL, prompt: job.prompt, mode: 'text', seconds: String(job.seconds), size: '720P', aspect_ratio: job.aspectRatio })", "body: JSON.stringify({\n          model: MODEL, prompt: job.prompt,\n          mode: Array.isArray(job.referenceImages) && job.referenceImages.length ? 'reference' : 'text',\n          ...(Array.isArray(job.referenceImages) && job.referenceImages.length ? { images: job.referenceImages.slice(0, 5) } : {}),\n          seconds: String(job.seconds), size: '720P', aspect_ratio: job.aspectRatio\n        })", 'video reference-mode request'],
     ["async function createJob({ prompt, seconds = 8, aspectRatio = '16:9', videoKey = null, version = null }) {", "async function createJob({ prompt, seconds = 8, aspectRatio = '16:9', videoKey = null, version = null, referenceImages = [] }) {", 'job creation signature'],
-    ['jobId: id(\'sf\'), model: MODEL, prompt, seconds, aspectRatio,', "jobId: id('sf'), model: MODEL, prompt, seconds, aspectRatio,\n    referenceImages: Array.isArray(referenceImages) ? referenceImages.filter(isSafeHttpUrl).slice(0, 5) : [],", 'job reference storage'],
-    ["const providerReady = () => Boolean(KEY && KEY.trim());", "const providerReady = () => Boolean(KEY && KEY.trim());\n\n// STORYFORGE_CONTINUITY_ENGINE_V1: AI story planning and shared character-reference routes.\napp.use('/api/continuity', createContinuityRouter({\n  express, baseUrl: BASE, apiKey: KEY,\n  plannerModel: process.env.AGNES_PLANNER_MODEL || 'agnes-2.5-flash',\n  imageModel: process.env.AGNES_IMAGE_MODEL || 'agnes-image-2.5-flash'\n}));", 'route mount'],
+    ["jobId: id('sf'), model: MODEL, prompt, seconds, aspectRatio,", "jobId: id('sf'), model: MODEL, prompt, seconds, aspectRatio,\n    referenceImages: Array.isArray(referenceImages) ? referenceImages.filter(isSafeHttpUrl).slice(0, 5) : [],", 'job reference storage'],
+    ["const providerReady = () => Boolean(KEY && KEY.trim());", "const providerReady = () => Boolean(KEY && KEY.trim());\n\n// STORYFORGE_CONTINUITY_ENGINE_V1: AI story planning and shared character-reference routes.\napp.use('/api/continuity', createContinuityRouter({\n  express, baseUrl: BASE, apiKey: KEY, database: sharedPostgresStore,\n  plannerModel: process.env.AGNES_PLANNER_MODEL || 'agnes-2.5-flash',\n  imageModel: process.env.AGNES_IMAGE_MODEL || 'agnes-image-2.5-flash'\n}));", 'route mount'],
     ["const aspectRatio = ['16:9', '9:16', '1:1'].includes(req.body?.aspect_ratio) ? req.body.aspect_ratio : '16:9';", "const aspectRatio = ['16:9', '9:16', '1:1'].includes(req.body?.aspect_ratio) ? req.body.aspect_ratio : '16:9';\n  const rawReferenceImages = req.body?.reference_images;\n  if (rawReferenceImages !== undefined && (!Array.isArray(rawReferenceImages) || rawReferenceImages.length > 5 || rawReferenceImages.some(image => !isSafeHttpUrl(image)))) {\n    return res.status(400).json({ error: 'Reference images must be an array of up to five HTTP(S) image URLs.' });\n  }\n  const referenceImages = Array.isArray(rawReferenceImages) ? rawReferenceImages : [];", 'reference image validation'],
     ['const job = await createJob({ prompt, seconds, aspectRatio });', 'const job = await createJob({ prompt, seconds, aspectRatio, referenceImages });', 'generation job creation']
   ];
@@ -61,6 +63,9 @@ function patchHtml(source, scriptName) {
 }
 
 function applyContinuityPatches(root = ROOT) {
+  // Startup/test scripts run this before server.js is loaded. Temp-fixture tests
+  // only exercise the legacy installer and do not mutate unrelated fixture files.
+  if (path.resolve(root) === path.resolve(ROOT)) applyStoryPlanningPatches(root);
   const files = [
     ['server.js', patchServer],
     ['core/postgres-job-lifecycle.js', patchLifecycle],
@@ -74,6 +79,13 @@ function applyContinuityPatches(root = ROOT) {
     const before = fs.readFileSync(full, 'utf8');
     const after = transform(before);
     changes.push({ full, before, after });
+  }
+  // Parse deployment-time changes before writing. Temp-fixture tests keep
+  // exercising the transform helpers without requiring complete source files.
+  if (path.resolve(root) === path.resolve(ROOT)) {
+    for (const item of changes) {
+      if (item.full.endsWith('.js')) new vm.Script(item.after, { filename: path.relative(root, item.full) });
+    }
   }
   // All transforms are validated before any file is written.
   for (const item of changes) {
