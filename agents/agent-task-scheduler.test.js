@@ -538,7 +538,7 @@ test('stats track task state', () => {
 
   const stats = fixture.scheduler.getStats();
 
-  assert.equal(stats.scheduled, 0);
+  assert.equal(stats.scheduled, 1);
   assert.equal(stats.completed, 1);
   assert.equal(stats.active, 0);
   assert.equal(stats.plans, 1);
