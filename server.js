@@ -8,6 +8,7 @@ const { createPostgresStore } = require('./core/postgres-store');
 const { recoverPersistedJob } = require('./core/postgres-job-lifecycle');
 const { createLearningRouter } = require('./storyforge-learning');
 const { splitStoryIntoScenes } = require('./storyforge-local-planner');
+const { requestPolo, poloConfigured } = require('./polo-adapter');
 
 const app = express();
 const sharedPostgresStore = createPostgresStore();
@@ -379,6 +380,35 @@ async function loadPersistedJob(jobId) {
   else if (job.status === 'retry_wait' && job.retryPending === true) startJob(job);
   return job;
 }
+
+app.post('/api/polo/plan', async (req, res) => {
+  const story = String(req.body?.story || '').trim();
+  if (!story) return res.status(400).json({ error: 'Please provide a story to send to POLO.' });
+  if (story.length > 12000) return res.status(413).json({ error: 'Story is too long. Keep it under 12,000 characters.' });
+
+  try {
+    const plan = await requestPolo({
+      story,
+      genres: Array.isArray(req.body?.genres) ? req.body.genres : [],
+      visualStyle: req.body?.visualStyle,
+      characterMode: req.body?.characterMode,
+      duration: req.body?.duration,
+      audio: req.body?.audio
+    });
+    return res.json({
+      ok: true,
+      poloConfigured: poloConfigured(),
+      plan
+    });
+  } catch (error) {
+    console.error('[StoryForge] POLO adapter error:', error.message);
+    return res.status(502).json({
+      ok: false,
+      poloConfigured: poloConfigured(),
+      error: error.message || 'POLO planning failed.'
+    });
+  }
+});
 
 app.post('/api/storyforge', (req, res) => {
   const action = String(req.body?.action || '').toLowerCase();
