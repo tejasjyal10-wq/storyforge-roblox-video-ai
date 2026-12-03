@@ -1,4 +1,5 @@
 name: StoryForge Stabilized Release
+# Phase 1 release verification
 
 on:
   push:
