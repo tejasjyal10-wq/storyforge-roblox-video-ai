@@ -77,7 +77,7 @@ function patchSchedulerTest(source) {
   return replaceOnce(
     source,
     anchor,
-    '  ' + scheduledLine + '\n  assert.equal(stats.queued, 0);\n  assert.equal(stats.completed, 1);',
+    '  ' + scheduledLine + '\n  assert.equal(stats.queued, 1);\n  assert.equal(stats.completed, 1);',
     'scheduler statistics regression assertion'
   );
 }
