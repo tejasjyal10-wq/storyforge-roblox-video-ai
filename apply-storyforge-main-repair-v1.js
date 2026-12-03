@@ -64,7 +64,7 @@ function patchScheduler(source) {
 }
 
 function patchSchedulerTest(source) {
-  if (source.includes('assert.equal(stats.queued, 0);')) return source;
+  if (source.includes('assert.equal(stats.queued, 1);')) return source;
   const anchors = [
     '  assert.equal(stats.scheduled, 2);\n  assert.equal(stats.completed, 1);',
     '  assert.equal(stats.scheduled, 1);\n  assert.equal(stats.completed, 1);'
