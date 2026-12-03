@@ -1,11 +1,16 @@
 'use strict';
 
 /**
- * StoryForge -> POLO adapter.
+ * StoryForge -> POLO v1.0.0 adapter.
  *
  * POLO stays server-side. The browser never receives POLO_URL or credentials.
- * If POLO_URL is not configured, the adapter can use StoryForge's existing
- * local planner as a safe development fallback.
+ * If POLO_URL is not configured, StoryForge keeps its deterministic local
+ * planner as a safe development fallback.
+ *
+ * POLO v1.0.0 contract:
+ *   POST /api/v1/plan
+ *   Body: PlanRequest
+ *   Response: { ok, plan, polo }
  */
 
 const { splitStoryIntoScenes } = require('./storyforge-local-planner');
@@ -42,18 +47,68 @@ function buildFallbackPlan(input) {
   };
 }
 
+function buildPoloPrompt(input) {
+  const story = String(input.story || '').trim();
+  const genres = Array.isArray(input.genres) ? input.genres.filter(Boolean) : [];
+  const visualStyle = String(input.visualStyle || 'Roblox-inspired 3D animation').trim();
+  const genreLine = genres.length ? `Genres: ${genres.join(', ')}.\n` : '';
+  return [
+    story,
+    genreLine,
+    `Visual style: ${visualStyle}.`,
+    'Create a coherent sequential story plan for StoryForge video production.',
+    'Preserve character identity, world continuity, props, camera language and visual consistency across scenes.'
+  ].filter(Boolean).join('\n');
+}
+
+function normalizePoloScene(scene, index, input) {
+  const number = Number(scene?.scene_number ?? scene?.number ?? index + 1) || index + 1;
+  const description = [
+    scene?.action,
+    scene?.location ? `Location: ${scene.location}.` : '',
+    scene?.continuity_notes || ''
+  ].filter(Boolean).join(' ').trim();
+
+  const productionPrompt = [
+    scene?.visual_prompt,
+    scene?.environment_details,
+    scene?.lighting ? `Lighting: ${scene.lighting}.` : '',
+    scene?.camera_movement ? `Camera: ${scene.camera_movement}.` : '',
+    scene?.action ? `Action: ${scene.action}` : ''
+  ].filter(Boolean).join(' ').trim();
+
+  return {
+    id: `scene-${number}`,
+    order: number,
+    duration: Number(scene?.duration_seconds) || Number(input.duration) || 8,
+    description: description || productionPrompt || `Scene ${number}`,
+    productionPrompt: productionPrompt || description || `Scene ${number}`,
+    location: scene?.location || '',
+    camera: scene?.camera_movement || '',
+    characterIds: Array.isArray(scene?.character_ids) ? scene.character_ids : [],
+    continuityNotes: scene?.continuity_notes || '',
+    raw: scene
+  };
+}
+
 function normalizePlan(data, input) {
   if (!data || typeof data !== 'object') {
     throw new Error('POLO returned an invalid response.');
   }
 
-  const scenes = Array.isArray(data.scenes) ? data.scenes : [];
+  const poloPlan = data.plan && typeof data.plan === 'object' ? data.plan : data;
+  const sourceScenes = Array.isArray(poloPlan.scenes) ? poloPlan.scenes : [];
+  if (!sourceScenes.length) {
+    throw new Error('POLO returned a plan without scenes.');
+  }
+
+  const scenes = sourceScenes.map((scene, index) => normalizePoloScene(scene, index, input));
   return {
-    ...data,
-    schema: data.schema || 'storyforge.polo.scene-plan.v1',
-    source: data.source || 'polo',
-    aiConnected: data.aiConnected !== false,
-    story: data.story || {
+    schema: 'storyforge.polo.scene-plan.v1',
+    source: 'polo-v1.0.0',
+    aiConnected: true,
+    polo: data.polo || {},
+    story: {
       idea: String(input.story || '').trim(),
       genres: Array.isArray(input.genres) ? input.genres : [],
       visualStyle: String(input.visualStyle || 'Roblox Cinematic'),
@@ -61,6 +116,7 @@ function normalizePlan(data, input) {
       duration: Number(input.duration) || 8,
       audio: input.audio && typeof input.audio === 'object' ? input.audio : {}
     },
+    plan: poloPlan,
     scenes
   };
 }
@@ -72,7 +128,12 @@ async function requestPolo(input) {
   const timer = setTimeout(() => controller.abort(), POLO_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${POLO_URL}/plan`, {
+    const projectId = String(input.projectId || 'storyforge').trim() || 'storyforge';
+    const sceneCount = Math.max(1, Math.min(40, Number(input.sceneCount) || 5));
+    const secondsPerScene = Math.max(1, Math.min(120, Number(input.duration) || 8));
+    const visualStyle = String(input.visualStyle || 'Roblox-inspired 3D animation').trim();
+
+    const response = await fetch(`${POLO_URL}/api/v1/plan`, {
       method: 'POST',
       signal: controller.signal,
       headers: {
@@ -81,13 +142,14 @@ async function requestPolo(input) {
         ...(POLO_API_KEY ? { Authorization: `Bearer ${POLO_API_KEY}` } : {})
       },
       body: JSON.stringify({
-        schema: 'storyforge.polo.request.v1',
-        story: String(input.story || '').trim(),
-        genres: Array.isArray(input.genres) ? input.genres : [],
-        visualStyle: String(input.visualStyle || 'Roblox Cinematic'),
-        characterMode: String(input.characterMode || 'automatic'),
-        duration: Number(input.duration) || 8,
-        audio: input.audio && typeof input.audio === 'object' ? input.audio : {}
+        project_id: projectId,
+        prompt: buildPoloPrompt(input),
+        scene_count: sceneCount,
+        seconds_per_scene: secondsPerScene,
+        visual_style: visualStyle,
+        aspect_ratio: String(input.aspectRatio || '16:9'),
+        negative_prompt: String(input.negativePrompt || ''),
+        seed: Number.isInteger(input.seed) ? input.seed : 0
       })
     });
 
@@ -96,8 +158,9 @@ async function requestPolo(input) {
     try { data = JSON.parse(raw); } catch { data = null; }
 
     if (!response.ok) {
-      const message = data?.error || data?.message || raw.slice(0, 300) || `HTTP ${response.status}`;
-      throw new Error(`POLO request failed: ${message}`);
+      const detail = data?.detail;
+      const message = data?.error || data?.message || (typeof detail === 'string' ? detail : '') || raw.slice(0, 500) || `HTTP ${response.status}`;
+      throw new Error(`POLO v1.0.0 request failed: ${message}`);
     }
 
     return normalizePlan(data, input);
@@ -109,5 +172,7 @@ async function requestPolo(input) {
 module.exports = {
   poloConfigured,
   requestPolo,
-  buildFallbackPlan
+  buildFallbackPlan,
+  buildPoloPrompt,
+  normalizePlan
 };
