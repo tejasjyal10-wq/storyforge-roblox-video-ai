@@ -64,12 +64,20 @@ function patchScheduler(source) {
 }
 
 function patchSchedulerTest(source) {
-  if (source.includes('assert.equal(stats.queued, 0);')) return source;
-  const anchor = '  assert.equal(stats.scheduled, 1);\n  assert.equal(stats.completed, 1);';
+  if (source.includes('assert.equal(stats.queued, 1);')) return source;
+  const anchors = [
+    '  assert.equal(stats.scheduled, 2);\n  assert.equal(stats.completed, 1);',
+    '  assert.equal(stats.scheduled, 1);\n  assert.equal(stats.completed, 1);'
+  ];
+  const anchor = anchors.find(candidate => source.includes(candidate));
+  if (!anchor) {
+    throw new Error(MARKER + ': could not find scheduler statistics regression assertion; no repair files were changed.');
+  }
+  const scheduledLine = anchor.match(/assert\.equal\(stats\.scheduled, \d+\);/)[0];
   return replaceOnce(
     source,
     anchor,
-    '  assert.equal(stats.scheduled, 1);\n  assert.equal(stats.queued, 0);\n  assert.equal(stats.completed, 1);',
+    '  ' + scheduledLine + '\n  assert.equal(stats.queued, 1);\n  assert.equal(stats.completed, 1);',
     'scheduler statistics regression assertion'
   );
 }
