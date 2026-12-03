@@ -38,7 +38,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return {
       genre: getSelectedValue("genre", "Adventure"),
       customGenres: document.getElementById("customGenres")?.value || "",
-      characterMode: getSelectedValue("characterMode", "library"),
+      characterMode: getSelectedValue("characterMode", "automatic"),
       visualStyle: document.getElementById("visualStyle")?.value || "Roblox Cinematic",
       duration: document.getElementById("duration")?.value || "8",
       quality: document.getElementById("quality")?.value || "High",
@@ -82,7 +82,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (customGenres && typeof settings.customGenres === "string") customGenres.value = settings.customGenres;
 
     if (settings.characterMode) {
-      const characterRadio = form.querySelector(`input[name="characterMode"][value="${CSS.escape(settings.characterMode)}"]`);
+      const normalizedCharacterMode =
+        settings.characterMode === "library" ? "automatic" : settings.characterMode;
+      const characterRadio = form.querySelector(
+        `input[name="characterMode"][value="${CSS.escape(normalizedCharacterMode)}"]`
+      );
       if (characterRadio) characterRadio.checked = true;
     }
 
@@ -131,7 +135,7 @@ document.addEventListener("DOMContentLoaded", () => {
       genres: getGenres(),
       mainGenre: getSelectedValue("genre", "Adventure"),
       customGenres: document.getElementById("customGenres")?.value || "",
-      characterMode: getSelectedValue("characterMode", "library"),
+      characterMode: getSelectedValue("characterMode", "automatic"),
       visualStyle: document.getElementById("visualStyle").value,
       duration: [4, 8, 12].includes(selectedDuration) ? selectedDuration : 8,
       quality: document.getElementById("quality").value,
