@@ -18,13 +18,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Verify Node.js
         run: node --version
 
       - name: Run Pipeline Engine Integration Tests
-        run: node --test core/pipeline-engine.integration.test.js || true
+        run: node --test core/pipeline-engine-integration.test.js
 
       - name: Run Output Validator Tests
         run: node --test core/production-output-validator.test.js
