@@ -60,7 +60,7 @@ function parseModelJson(content) {
   }
 
   const detail = parseError?.message ? String(parseError.message).slice(0, 180) : 'empty or unsupported model response';
-  throw new Error(\`The planning model did not return valid JSON (\${detail}). Please retry the story plan.\`);
+  throw new Error('The planning model did not return valid JSON (' + detail + '). Please retry the story plan.');
 }
 
 function normalizePlan(raw, sceneCount, visualStyle = 'Cinematic 3D') {
