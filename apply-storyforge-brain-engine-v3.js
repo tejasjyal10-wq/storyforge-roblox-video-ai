@@ -58,7 +58,7 @@ function patchApi(source) {
   result = replaceOnce(
     result,
     'request: { storyIdea, sceneCount, genres, visualStyle, characterMode, seconds, continuityLock, audio },',
-    'request: { storyIdea, sceneCount, genres, visualStyle, characterMode, seconds, continuityLock, audio, brainMode },',
+    'request: { storyIdea, sceneCount, genres, visualStyle, characterMode, seconds, continuityLock, audio, brainMode, projectId },',
     'background planning brain mode pass-through'
   );
 
