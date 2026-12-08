@@ -51,14 +51,15 @@ function normalizeForTest(raw, sceneCount) {
   return { movieBible: raw.movieBible, scenes: raw.scenes };
 }
 
-function makeEngine({ callChat, strongBrain, poloBrain = null, fallbackToStrong = true } = {}) {
+function makeEngine({ callChat, strongBrain, poloBrain = null, fallbackToStrong = true, strictPolo = false } = {}) {
   return createStoryForgeBrainEngine({
     callChat: callChat || (async () => JSON.stringify(makePlan(2))),
     parseJson: JSON.parse,
     normalizePlan: normalizeForTest,
     strongBrain: strongBrain || (async () => ({ ...makePlan(2), agentReport: { supervisor: { status: 'approved', reviewPasses: 1 } } })),
     poloBrain,
-    fallbackToStrong
+    fallbackToStrong,
+    strictPolo
   });
 }
 
@@ -125,6 +126,24 @@ test('POLO failure falls back to the existing Agnes supervisor and records why',
   assert.equal(result.agentReport.brainEngine.selected, 'strong');
   assert.equal(result.agentReport.brainEngine.fallbackUsed, true);
   assert.match(result.agentReport.brainEngine.quickError, /POLO returned HTTP 503/);
+});
+
+test('strict POLO mode never falls back to Agnes, even when the UI requests Strong Brain', async () => {
+  let strongCalls = 0;
+  const engine = makeEngine({
+    strictPolo: true,
+    poloBrain: {
+      configured: true,
+      run: async () => { throw new Error('POLO planning request failed: HTTP 401'); }
+    },
+    strongBrain: async () => { strongCalls += 1; return makePlan(2); }
+  });
+
+  await assert.rejects(
+    engine.run({ storyIdea: 'Aarav finds a map.', sceneCount: 2, brainMode: 'strong' }),
+    /POLO primary planning failed; Agnes fallback is disabled: POLO planning request failed: HTTP 401/
+  );
+  assert.equal(strongCalls, 0);
 });
 
 test('Quick Brain prompt preserves one-pass execution and stronger director/continuity rules', () => {
