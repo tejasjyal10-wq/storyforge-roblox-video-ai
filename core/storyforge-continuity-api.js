@@ -206,7 +206,14 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
         { role: 'user', content: String(user || '') }
       ]
     });
-    const content = data?.choices?.[0]?.message?.content;
+    const choice = data?.choices?.[0];
+    const content = choice?.message?.content;
+    if (choice?.finish_reason === 'length') {
+      console.warn(`[StoryForge planning] Agnes response reached max_tokens=${maxTokens} for model ${plannerModel}.`);
+    }
+    if (Array.isArray(content)) {
+      console.info(`[StoryForge planning] Agnes returned ${content.length} structured content block(s); normalizing before JSON parsing.`);
+    }
     if (!content) throw new Error('Agnes returned an empty response for a production agent.');
     return content;
   }
