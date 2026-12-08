@@ -28,7 +28,7 @@ function patchApi(source) {
   let result = replaceOnce(
     source,
     "const { MasterProductionSupervisor } = require('../agents/master-production-supervisor');",
-    "const { MasterProductionSupervisor } = require('../agents/master-production-supervisor');\nconst { createStoryForgeBrainEngine } = require('./storyforge-brain-engine');\n// " + MARKER + ": Strong-directed planning, Quick execution, scoped memory and recovery.",
+    "const { MasterProductionSupervisor } = require('../agents/master-production-supervisor');\nconst { createStoryForgeBrainEngine } = require('./storyforge-brain-engine');\nconst { createPoloPlanningAdapter } = require('./polo-planning-adapter');\n// " + MARKER + ": POLO primary planning, Agnes recovery, scoped memory and validation.",
     'brain engine import'
   );
 
@@ -108,8 +108,9 @@ function applyStoryForgeBrainEngineV3(root = ROOT) {
 
   const apiFile = path.join(root, 'core', 'storyforge-continuity-api.js');
   const engineFile = path.join(root, 'core', 'storyforge-brain-engine.js');
+  const adapterFile = path.join(root, 'core', 'polo-planning-adapter.js');
   const packageFile = path.join(root, 'package.json');
-  for (const [file, relative] of [[apiFile, 'core/storyforge-continuity-api.js'], [engineFile, 'core/storyforge-brain-engine.js'], [packageFile, 'package.json']]) {
+  for (const [file, relative] of [[apiFile, 'core/storyforge-continuity-api.js'], [engineFile, 'core/storyforge-brain-engine.js'], [adapterFile, 'core/polo-planning-adapter.js'], [packageFile, 'package.json']]) {
     if (!fs.existsSync(file)) throw new Error(`Dual-Brain v3 installer could not find ${relative}. No files were changed.`);
   }
 
@@ -121,6 +122,7 @@ function applyStoryForgeBrainEngineV3(root = ROOT) {
   // Validate all generated JavaScript / JSON before writing either file.
   new vm.Script(apiAfter, { filename: 'core/storyforge-continuity-api.js' });
   new vm.Script(fs.readFileSync(engineFile, 'utf8'), { filename: 'core/storyforge-brain-engine.js' });
+  new vm.Script(fs.readFileSync(adapterFile, 'utf8'), { filename: 'core/polo-planning-adapter.js' });
   JSON.parse(packageAfter);
 
   if (apiBefore !== apiAfter) atomicWrite(apiFile, apiAfter);
