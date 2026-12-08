@@ -51,12 +51,13 @@ function normalizeForTest(raw, sceneCount) {
   return { movieBible: raw.movieBible, scenes: raw.scenes };
 }
 
-function makeEngine({ callChat, strongBrain, fallbackToStrong = true } = {}) {
+function makeEngine({ callChat, strongBrain, poloBrain = null, fallbackToStrong = true } = {}) {
   return createStoryForgeBrainEngine({
     callChat: callChat || (async () => JSON.stringify(makePlan(2))),
     parseJson: JSON.parse,
     normalizePlan: normalizeForTest,
     strongBrain: strongBrain || (async () => ({ ...makePlan(2), agentReport: { supervisor: { status: 'approved', reviewPasses: 1 } } })),
+    poloBrain,
     fallbackToStrong
   });
 }
@@ -67,6 +68,63 @@ test('auto-routing gives Strong Brain greater authority for normal multi-scene s
   assert.equal(chooseBrain({ storyIdea: 'A short story with parallel timelines and a hidden identity.', sceneCount: 2 }).brain, 'strong');
   assert.equal(chooseBrain({ storyIdea: 'Simple prompt.', sceneCount: 2, brainMode: 'strong' }).brain, 'strong');
   assert.equal(chooseBrain({ storyIdea: 'Complex mystery with several twists.', sceneCount: 10, brainMode: 'quick' }).brain, 'quick');
+});
+
+
+test('POLO is the primary planner when configured and prevents Agnes planning calls', async () => {
+  let poloCalls = 0;
+  let strongCalls = 0;
+  let quickCalls = 0;
+  const expected = {
+    ...makePlan(2),
+    agentReport: {
+      polo: { provider: 'kira_chunked', planningStrategy: 'one bible plus scene requests' },
+      supervisor: { role: 'POLO Review Council', status: 'approved' }
+    }
+  };
+  const engine = makeEngine({
+    poloBrain: {
+      configured: true,
+      run: async input => {
+        poloCalls += 1;
+        assert.equal(input.sceneCount, 2);
+        return expected;
+      }
+    },
+    callChat: async () => { quickCalls += 1; return '{}'; },
+    strongBrain: async () => { strongCalls += 1; return makePlan(2); }
+  });
+
+  const result = await engine.run({ storyIdea: 'Aarav finds a map.', sceneCount: 2 });
+
+  assert.equal(poloCalls, 1);
+  assert.equal(strongCalls, 0);
+  assert.equal(quickCalls, 0);
+  assert.equal(result.agentReport.brainEngine.selected, 'polo');
+  assert.equal(result.agentReport.brainEngine.authority, 'polo-primary');
+  assert.equal(result.agentReport.mode, 'polo-primary-chunked');
+  assert.equal(result.scenePrompts.length, 2);
+});
+
+test('POLO failure falls back to the existing Agnes supervisor and records why', async () => {
+  let strongCalls = 0;
+  const engine = makeEngine({
+    poloBrain: {
+      configured: true,
+      run: async () => { throw new Error('POLO returned HTTP 503'); }
+    },
+    strongBrain: async () => {
+      strongCalls += 1;
+      return { ...makePlan(2), agentReport: { supervisor: { status: 'approved' } } };
+    }
+  });
+
+  const result = await engine.run({ storyIdea: 'Aarav finds a map.', sceneCount: 2 });
+
+  assert.equal(strongCalls, 1);
+  assert.equal(result.agentReport.brainEngine.selected, 'strong');
+  assert.equal(result.agentReport.brainEngine.fallbackUsed, true);
+  assert.match(result.agentReport.brainEngine.quickError, /POLO returned HTTP 503/);
 });
 
 test('Quick Brain prompt preserves one-pass execution and stronger director/continuity rules', () => {
