@@ -39,7 +39,7 @@ function patchApi(source) {
     model: plannerModel,
     sceneConcurrency: 3
   });`;
-  const supervisorWithEngine = `${supervisorBlock}\n\n  // ${MARKER}: Strong Brain directs the story; Quick Brain compiles and validates efficiently.\n  const brainEngine = createStoryForgeBrainEngine({\n    callChat, parseJson: parseModelJson, normalizePlan, model: plannerModel,\n    strongBrain: input => productionSupervisor.run(input)\n  });`;
+  const supervisorWithEngine = `${supervisorBlock}\n\n  // ${MARKER}: POLO directs story planning; the existing Agnes supervisor is the recovery path.\n  const poloBrain = createPoloPlanningAdapter({ normalizePlan });\n  const brainEngine = createStoryForgeBrainEngine({\n    callChat, parseJson: parseModelJson, normalizePlan, model: plannerModel,\n    strongBrain: input => productionSupervisor.run(input),\n    poloBrain\n  });`;
   result = replaceOnce(result, supervisorBlock, supervisorWithEngine, 'production supervisor construction');
 
   result = replaceOnce(
