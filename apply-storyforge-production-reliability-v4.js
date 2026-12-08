@@ -233,7 +233,7 @@ function patchSupervisor(source) {
       '      const reviewed = await callStructuredAgent({',
       '        callChat: this.callChat, parseJson: this.parseJson,',
       "        role: 'Master Production Supervisor', system: reviewSystem,",
-      '        user: JSON.stringify(reviewPayload), maxTokens: 5200, temperature: 0.1,',
+      '        user: JSON.stringify(reviewPayload), maxTokens: 8000, temperature: 0.1,',
       '        normalize: value => normalizeReview(value, plan.scenes.length)',
       '      });',
       '      if (reviewed.recovered) jsonRecoveryCount += 1;',
