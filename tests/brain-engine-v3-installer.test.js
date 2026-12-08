@@ -46,6 +46,7 @@ test('installer connects Strong Brain to both saved and direct planning routes',
   assert.match(patched, /createStoryForgeBrainEngine/);
   assert.match(patched, /createPoloPlanningAdapter/);
   assert.match(patched, /poloBrain/);
+  assert.match(patched, /projectId/);
   assert.match(patched, /run: input => brainEngine\.run\(input\)/);
   assert.match(patched, /const production = await brainEngine\.run\(/);
   assert.match(patched, /continuityLock, audio, brainMode/);
