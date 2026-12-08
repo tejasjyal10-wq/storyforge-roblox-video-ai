@@ -1,140 +1,122 @@
 /**
- * Structured JSON response helper for StoryForge.
- *
- * Normalizes common chat-completion response formats (including arrays of
- * content blocks) before parsing JSON, then retries once when parsing or
- * validation fails.
+ * StoryForge structured-output retry helper.
+ * This interface matches apply-story-planning-repair.js.
  */
 
 function extractModelText(value) {
   if (typeof value === "string") return value.trim();
 
   if (Array.isArray(value)) {
-    return value
-      .map((part) => {
-        if (typeof part === "string") return part;
-        if (!part || typeof part !== "object") return "";
-        if (typeof part.text === "string") return part.text;
-        if (typeof part.content === "string") return part.content;
-        return "";
-      })
-      .filter(Boolean)
-      .join("\n")
-      .trim();
+    return value.map((part) => {
+      if (typeof part === "string") return part;
+      if (!part || typeof part !== "object") return "";
+      if (typeof part.text === "string") return part.text;
+      if (typeof part.content === "string") return part.content;
+      return "";
+    }).filter(Boolean).join("\n").trim();
   }
 
   if (value && typeof value === "object") {
-    if (typeof value.content === "string" || Array.isArray(value.content)) {
-      return extractModelText(value.content);
-    }
-    if (typeof value.text === "string" || Array.isArray(value.text)) {
-      return extractModelText(value.text);
+    if (value.content !== undefined) return extractModelText(value.content);
+    if (value.text !== undefined) return extractModelText(value.text);
+    if (value.choices?.[0]?.message?.content !== undefined) {
+      return extractModelText(value.choices[0].message.content);
     }
   }
-
   return "";
 }
 
-function stripJsonFences(text) {
-  return String(text || "")
+function stripJsonFences(value) {
+  return String(value || "")
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim();
 }
 
-function parseJsonResponse(value) {
-  const text = stripJsonFences(extractModelText(value));
-  if (!text) throw new Error("The planning model returned an empty response.");
-
-  try {
-    return JSON.parse(text);
-  } catch (firstError) {
-    const start = text.indexOf("{");
-    const end = text.lastIndexOf("}");
-    if (start !== -1 && end > start) {
-      try {
-        return JSON.parse(text.slice(start, end + 1));
-      } catch {
-        // Preserve the original parse error below.
-      }
-    }
-    throw new Error(`The planning model did not return valid JSON: ${firstError.message}`);
-  }
-}
-
-/**
- * @param {object} options
- * @param {(request: object) => Promise<any>} options.callModel
- * @param {object} options.request - Provider request payload.
- * @param {(parsed: any) => boolean|void} [options.validate]
- * @param {number} [options.maxAttempts=2]
- * @param {string} [options.retryInstruction]
- */
 async function requestStructuredJson({
-  callModel,
-  request,
+  callChat,
+  parseJson = JSON.parse,
+  role = "StoryForge Production Agent",
+  system = "",
+  user = "",
+  maxTokens = 3500,
+  temperature = 0.15,
   validate,
-  maxAttempts = 2,
-  retryInstruction = "Return exactly one valid JSON object. Do not include Markdown, code fences, or commentary. Use double-quoted JSON keys and strings.",
-}) {
-  if (typeof callModel !== "function") {
-    throw new TypeError("requestStructuredJson requires a callModel function.");
+  maxAttempts = 2
+} = {}) {
+  if (typeof callChat !== "function") {
+    throw new TypeError("requestStructuredJson requires callChat.");
+  }
+  if (typeof parseJson !== "function") {
+    throw new TypeError("requestStructuredJson requires parseJson.");
   }
 
   const attempts = Math.max(1, Number(maxAttempts) || 2);
   let lastError;
+  let previousOutput = "";
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const currentRequest = { ...request };
-
-    if (attempt > 1) {
-      const messages = Array.isArray(currentRequest.messages)
-        ? [...currentRequest.messages]
-        : [];
-
-      messages.push({
-        role: "user",
-        content: `${retryInstruction}\n\nThe previous response was invalid. Please correct it and return only valid JSON.`,
-      });
-
-      currentRequest.messages = messages;
-      currentRequest.temperature = Math.min(
-        typeof currentRequest.temperature === "number"
-          ? currentRequest.temperature
-          : 0.2,
-        0.2
-      );
-    }
+    const request = {
+      role,
+      system: attempt === 1
+        ? String(system || "")
+        : `${String(system || "")}\n\nSTRICT JSON RECOVERY: Return exactly one valid JSON object. No Markdown, code fences, explanations, or text outside the JSON.`,
+      user: attempt === 1
+        ? String(user || "")
+        : `${String(user || "")}\n\nPrevious response for correction only:\n${previousOutput.slice(0, 12000)}\n\nValidation/parsing error: ${lastError?.message || "Invalid JSON"}\n\nCorrect the response and return only the complete valid JSON object.`,
+      maxTokens,
+      temperature: attempt === 1 ? temperature : Math.min(Number(temperature) || 0.15, 0.1)
+    };
 
     try {
-      const response = await callModel(currentRequest);
-      const content =
+      const response = await callChat(request);
+      const raw = extractModelText(
         response?.choices?.[0]?.message?.content ??
         response?.message?.content ??
         response?.content ??
-        response;
+        response
+      );
+      previousOutput = raw;
 
-      const parsed = parseJsonResponse(content);
+      if (!raw) throw new Error("The model returned an empty response.");
+      const cleaned = stripJsonFences(raw);
+      let parsed;
 
-      if (typeof validate === "function") {
-        const valid = validate(parsed);
-        if (valid === false) {
-          throw new Error("The planning model returned JSON that failed validation.");
+      try {
+        parsed = parseJson(cleaned);
+      } catch (firstError) {
+        const start = cleaned.indexOf("{");
+        const end = cleaned.lastIndexOf("}");
+        if (start >= 0 && end > start) {
+          try {
+            parsed = parseJson(cleaned.slice(start, end + 1));
+          } catch {
+            throw firstError;
+          }
+        } else {
+          throw firstError;
         }
       }
 
+      if (typeof validate === "function") {
+        const validated = validate(parsed);
+        if (validated === false) {
+          throw new Error("The response failed structured-output validation.");
+        }
+        if (validated !== undefined && validated !== true) {
+          parsed = validated;
+        }
+      }
       return parsed;
     } catch (error) {
       lastError = error;
     }
   }
 
-  throw lastError || new Error("Unable to obtain valid structured JSON.");
+  throw new Error(
+    `The ${role} did not return valid JSON after ${attempts} attempt(s): ${lastError?.message || "Unknown error"}`
+  );
 }
 
-module.exports = {
-  requestStructuredJson,
-  extractModelText,
-  parseJsonResponse,
-};
+module.exports = { requestStructuredJson, extractModelText };
