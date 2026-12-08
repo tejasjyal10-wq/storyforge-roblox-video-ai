@@ -138,6 +138,7 @@
       const extraGenres = customGenres.split(',').map(value => value.trim()).filter(Boolean);
       const config = {
         id: `story_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`,
+        projectId: String(document.getElementById('storyProjectName')?.value || '').trim().slice(0, 100),
         storyIdea: idea,
         genres: [...new Set([genre, ...extraGenres])],
         mainGenre: genre,
@@ -236,7 +237,7 @@
       persist();
       const data = await api('/api/continuity/plan', {
         method: 'POST',
-        body: JSON.stringify({ storyIdea: config.storyIdea, genres: config.genres, visualStyle: config.visualStyle, characterMode: config.characterMode, sceneCount: total, duration: seconds, continuityLock: config.continuityLock !== false, audio: config.audio || {} })
+        body: JSON.stringify({ storyIdea: config.storyIdea, projectId: config.projectId || config.id, genres: config.genres, visualStyle: config.visualStyle, characterMode: config.characterMode, sceneCount: total, duration: seconds, continuityLock: config.continuityLock !== false, audio: config.audio || {} })
       });
       if (!data.ok || !data.movieBible || !Array.isArray(data.scenes) || data.scenes.length !== total || !Array.isArray(data.scenePrompts) || data.scenePrompts.length !== total || data.agentReport?.supervisor?.status !== 'approved') {
         throw new Error('The planner did not return the complete requested scene plan. No clips were submitted.');
