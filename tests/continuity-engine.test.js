@@ -54,6 +54,12 @@ test('JSON parser handles model markdown fences', () => {
   assert.deepEqual(parseModelJson('```json\n{"ok":true}\n```'), { ok: true });
 });
 
+test('JSON parser extracts JSON from array-based provider content blocks', () => {
+  assert.deepEqual(parseModelJson([{ type: 'text', text: '```json\n{"ok":true}\n```' }]), { ok: true });
+  assert.deepEqual(parseModelJson({ content: [{ type: 'text', text: '{"ok":true}' }] }), { ok: true });
+  assert.deepEqual(parseModelJson({ choices: [{ message: { content: [{ type: 'text', text: '{"ok":true}' }] } }] }), { ok: true });
+});
+
 test('character reference prompt preserves the specified outfit and colors', () => {
   const prompt = buildCharacterReferencePrompt(examplePlan.movieBible);
   assert.match(prompt, /Red shirt and navy trousers/);
