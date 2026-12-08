@@ -19,17 +19,48 @@ function normalizeSceneCount(value) {
   return count;
 }
 
+function extractModelText(value) {
+  if (typeof value === 'string') return value.trim();
+  if (Array.isArray(value)) {
+    return value.map(part => {
+      if (typeof part === 'string') return part;
+      if (!part || typeof part !== 'object') return '';
+      if (typeof part.text === 'string') return part.text;
+      if (part.content !== undefined) return extractModelText(part.content);
+      if (typeof part.output_text === 'string') return part.output_text;
+      return '';
+    }).filter(Boolean).join('\n').trim();
+  }
+  if (value && typeof value === 'object') {
+    if (value.choices?.[0]?.message?.content !== undefined) return extractModelText(value.choices[0].message.content);
+    if (value.message?.content !== undefined) return extractModelText(value.message.content);
+    if (value.content !== undefined) return extractModelText(value.content);
+    if (value.text !== undefined) return extractModelText(value.text);
+    if (typeof value.output_text === 'string') return value.output_text.trim();
+  }
+  return '';
+}
+
 function parseModelJson(content) {
-  if (content && typeof content === 'object' && !Array.isArray(content)) return content;
-  let text = String(content || '').trim();
-  text = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-  try { return JSON.parse(text); } catch {}
+  if (content && typeof content === 'object' && !Array.isArray(content) &&
+      content.content === undefined && content.text === undefined &&
+      content.output_text === undefined && content.choices === undefined &&
+      content.message === undefined) return content;
+
+  let text = extractModelText(content).trim();
+  text = text.replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, '').trim();
+  let parseError;
+  try { return JSON.parse(text); } catch (error) { parseError = error; }
+
   const first = text.indexOf('{');
   const last = text.lastIndexOf('}');
   if (first >= 0 && last > first) {
-    try { return JSON.parse(text.slice(first, last + 1)); } catch {}
+    try { return JSON.parse(text.slice(first, last + 1)); }
+    catch (error) { parseError = error; }
   }
-  throw new Error('The planning model did not return valid JSON. Please retry the story plan.');
+
+  const detail = parseError?.message ? String(parseError.message).slice(0, 180) : 'empty or unsupported model response';
+  throw new Error(\`The planning model did not return valid JSON (\${detail}). Please retry the story plan.\`);
 }
 
 function normalizePlan(raw, sceneCount, visualStyle = 'Cinematic 3D') {
