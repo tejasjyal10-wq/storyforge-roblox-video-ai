@@ -52,7 +52,7 @@ function patchApi(source) {
   result = replaceOnce(
     result,
     "const audio = req.body?.audio && typeof req.body.audio === 'object' && !Array.isArray(req.body.audio) ? req.body.audio : {};",
-    "const audio = req.body?.audio && typeof req.body.audio === 'object' && !Array.isArray(req.body.audio) ? req.body.audio : {};\n    const brainMode = ['auto', 'quick', 'strong'].includes(req.body?.brainMode) ? req.body.brainMode : 'auto';",
+    "const audio = req.body?.audio && typeof req.body.audio === 'object' && !Array.isArray(req.body.audio) ? req.body.audio : {};\n    const brainMode = ['auto', 'quick', 'strong'].includes(req.body?.brainMode) ? req.body.brainMode : 'auto';\n    const projectId = cleanText(req.body?.projectId || req.body?.seriesId || req.body?.seriesName, '', 100);",
     'background planning brain mode normalization'
   );
   result = replaceOnce(
@@ -65,7 +65,7 @@ function patchApi(source) {
   result = replaceOnce(
     result,
     "const audio = req.body?.audio && typeof req.body.audio === 'object' ? req.body.audio : {};",
-    "const audio = req.body?.audio && typeof req.body.audio === 'object' ? req.body.audio : {};\n    const brainMode = ['auto', 'quick', 'strong'].includes(req.body?.brainMode) ? req.body.brainMode : 'auto';",
+    "const audio = req.body?.audio && typeof req.body.audio === 'object' ? req.body.audio : {};\n    const brainMode = ['auto', 'quick', 'strong'].includes(req.body?.brainMode) ? req.body.brainMode : 'auto';\n    const projectId = cleanText(req.body?.projectId || req.body?.seriesId || req.body?.seriesName, '', 100);",
     'direct planning brain mode normalization'
   );
   result = replaceOnce(
@@ -77,7 +77,7 @@ function patchApi(source) {
   result = replaceOnce(
     result,
     '        audio\n      });',
-    '        audio,\n        brainMode\n      });',
+    '        audio,\n        brainMode,\n        projectId\n      });',
     'direct planning brain mode pass-through'
   );
 
