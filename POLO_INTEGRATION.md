@@ -22,6 +22,8 @@ Set these on the **POLO service**:
 - `KIRA_PLAN_BLUEPRINT_TOKENS=800`
 - `KIRA_PLAN_SCENE_TOKENS=700`
 
+In StoryForge Studio, use the same **Series / Project Name** for every episode (for example, `The Second Life`). StoryForge passes that name to POLO as the project memory key. Leave it blank for unrelated one-off stories.
+
 Set these on the **StoryForge service**:
 - `STORYFORGE_PLANNER_PROVIDER=polo`
 - `POLO_API_BASE_URL=https://polo-v1.onrender.com` (change this to the actual POLO Render URL if it differs)
