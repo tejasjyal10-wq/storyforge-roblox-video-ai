@@ -90,9 +90,9 @@ function annotateReport(result, data) {
   result.agentReport.brainEngine = {
     version: ENGINE_VERSION,
     selected: data.selected,
-    director: data.selected === 'strong' ? 'Strong Brain' : 'Adaptive routing (Quick Brain path)',
-    execution: 'Quick Brain',
-    authority: data.selected === 'strong' ? 'strong-directed' : 'quick-fast',
+    director: data.selected === 'polo' ? 'POLO AI Story Director' : (data.selected === 'strong' ? 'Agnes Strong Brain' : 'Adaptive routing (Quick Brain path)'),
+    execution: data.selected === 'polo' ? 'POLO chunked scene planning' : 'Quick Brain',
+    authority: data.selected === 'polo' ? 'polo-primary' : (data.selected === 'strong' ? 'strong-directed' : 'quick-fast'),
     reason: data.reason,
     score: data.score,
     threshold: data.threshold,
@@ -103,15 +103,26 @@ function annotateReport(result, data) {
     selfCheck: { status: 'passed', errors: data.qualityReport.errors, warnings: data.qualityReport.warnings },
     recovery: { status: data.repairs.length ? 'repaired' : 'not-needed', repairs: data.repairs }
   };
-  result.agentReport.mode = data.selected === 'strong'
-    ? (data.fallbackUsed ? 'dual-brain-v3-strong-recovery' : 'dual-brain-v3-strong-directed')
-    : 'dual-brain-v3-quick';
-  result.agentReport.quickExecution = {
-    role: 'Quick Brain Scene Compiler',
-    status: 'completed',
-    modelCalls: data.selected === 'quick' ? 1 : 0,
-    execution: 'local formatting, memory attachment and deterministic validation'
-  };
+  result.agentReport.mode = data.selected === 'polo'
+    ? 'polo-primary-chunked'
+    : (data.selected === 'strong'
+      ? (data.fallbackUsed ? 'dual-brain-v3-strong-recovery' : 'dual-brain-v3-strong-directed')
+      : 'dual-brain-v3-quick');
+  if (data.selected === 'polo') {
+    result.agentReport.sceneCompiler = {
+      role: 'StoryForge Continuity & Prompt Compiler',
+      status: 'completed',
+      execution: 'local continuity guards, scene contracts and deterministic validation'
+    };
+    delete result.agentReport.quickExecution;
+  } else {
+    result.agentReport.quickExecution = {
+      role: 'Quick Brain Scene Compiler',
+      status: 'completed',
+      modelCalls: data.selected === 'quick' ? 1 : 0,
+      execution: 'local formatting, memory attachment and deterministic validation'
+    };
+  }
 }
 
 function normalizeInput(input = {}) {
@@ -142,7 +153,7 @@ function isRetryablePlanningFailure(error) {
     /json|scene prompt|self-check|scene count|movie bible|did not return/i.test(message);
 }
 
-function createStoryForgeBrainEngine({ callChat, parseJson, normalizePlan, strongBrain, model = 'agnes-2.5-flash', fallbackToStrong = true } = {}) {
+function createStoryForgeBrainEngine({ callChat, parseJson, normalizePlan, strongBrain, poloBrain = null, model = 'agnes-2.5-flash', fallbackToStrong = true } = {}) {
   if (typeof callChat !== 'function' || typeof parseJson !== 'function' || typeof normalizePlan !== 'function' || typeof strongBrain !== 'function') {
     throw new TypeError('Dual-Brain v3 requires callChat, parseJson, normalizePlan, and strongBrain functions.');
   }
@@ -270,6 +281,48 @@ function createStoryForgeBrainEngine({ callChat, parseJson, normalizePlan, stron
   async function run(input = {}) {
     const request = normalizeInput(input);
     const decision = chooseBrain(request);
+    const providerMode = String(process.env.STORYFORGE_PLANNER_PROVIDER || 'auto').trim().toLowerCase();
+    const explicitBrainMode = ['quick', 'strong'].includes(request.brainMode);
+    const shouldUsePolo = poloBrain && poloBrain.configured &&
+      !explicitBrainMode && !['agnes', 'legacy'].includes(providerMode);
+
+    if (shouldUsePolo) {
+      try {
+        const poloResult = await poloBrain.run(request);
+        return finishResult(poloResult, request, {
+          selected: 'polo',
+          reason: 'POLO AI is the primary story planner; scenes were generated in separate bounded requests.',
+          score: decision.score,
+          threshold: decision.threshold
+        }, {
+          modelCalls: null,
+          fallbackUsed: false,
+          quickError: null
+        });
+      } catch (poloError) {
+        if (!fallbackToStrong) throw poloError;
+        console.warn('[StoryForge planning] POLO primary planning failed; using the configured Agnes recovery path:', String(poloError?.message || poloError).slice(0, 400));
+        return strongRun(request, {
+          ...decision,
+          reason: 'POLO primary planning was unavailable or failed validation; the existing Agnes supervisor was used as recovery.',
+          fallbackUsed: true,
+          quickError: String(poloError?.message || poloError).slice(0, 300)
+        });
+      }
+    }
+
+    if (providerMode === 'polo' && !explicitBrainMode && (!poloBrain || !poloBrain.configured)) {
+      const missingPolo = new Error('POLO is selected as the primary planner but POLO_API_BASE_URL or POLO_API_TOKEN is not configured.');
+      if (!fallbackToStrong) throw missingPolo;
+      console.warn('[StoryForge planning] POLO is selected but not configured; using the configured Agnes recovery path.');
+      return strongRun(request, {
+        ...decision,
+        reason: 'POLO environment settings are incomplete; the existing Agnes supervisor was used as recovery.',
+        fallbackUsed: true,
+        quickError: missingPolo.message
+      });
+    }
+
     if (decision.brain === 'strong') return strongRun(request, decision);
     try {
       return await quickRun(request);
