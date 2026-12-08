@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const { buildContinuityGuard, buildFinalScenePrompt } = require('../agents/master-production-supervisor');
 
-const DEFAULT_POLO_API_BASE_URL = 'https://polo-v1.onrender.com';
+const DEFAULT_POLO_API_BASE_URL = 'https://polo-ai-v2-duki.onrender.com';
 const MAX_SCENE_PROMPT_CHARS = 11500;
 
 function asText(value, fallback = '', max = 1600) {
@@ -180,6 +180,7 @@ function createPoloPlanningAdapter(options = {}) {
       seed: Number.isInteger(Number(input.seed)) ? Math.max(0, Number(input.seed)) : 0
     };
 
+    console.info(`[StoryForge planning] POLO request started: ${baseUrl}/api/v1/plan; scenes=${sceneCount}; project=${body.project_id}`);
     const response = await fetchImpl(`${baseUrl}/api/v1/plan`, {
       method: 'POST',
       headers: {
@@ -191,6 +192,7 @@ function createPoloPlanningAdapter(options = {}) {
       signal: AbortSignal.timeout(timeoutMs)
     });
     const raw = await response.text();
+    console.info(`[StoryForge planning] POLO responded: HTTP ${response.status}; bytes=${Buffer.byteLength(raw, 'utf8')}`);
     let payload;
     try { payload = JSON.parse(raw); } catch {
       throw new Error('POLO returned a non-JSON response. Check the POLO deployment and API route.');
@@ -210,6 +212,7 @@ function createPoloPlanningAdapter(options = {}) {
     if (!allowQuickFallback && payload.polo?.planner_provider && !['kira_chunked', 'ollama'].includes(payload.polo.planner_provider)) {
       throw new Error(`POLO planner provider "${payload.polo.planner_provider}" is not an approved AI provider.`);
     }
+    console.info(`[StoryForge planning] POLO plan accepted: provider=${payload.polo?.planner_provider || 'unknown'}; scenes=${payload.plan.scenes?.length || 0}; fallback=${Boolean(payload.polo?.fallback_used)}`);
     return payload;
   }
 
