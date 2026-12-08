@@ -153,7 +153,7 @@ function isRetryablePlanningFailure(error) {
     /json|scene prompt|self-check|scene count|movie bible|did not return/i.test(message);
 }
 
-function createStoryForgeBrainEngine({ callChat, parseJson, normalizePlan, strongBrain, poloBrain = null, model = 'agnes-2.5-flash', fallbackToStrong = true } = {}) {
+function createStoryForgeBrainEngine({ callChat, parseJson, normalizePlan, strongBrain, poloBrain = null, model = 'agnes-2.5-flash', fallbackToStrong = true, strictPolo = String(process.env.STORYFORGE_POLO_STRICT_MODE || '').toLowerCase() === 'true' } = {}) {
   if (typeof callChat !== 'function' || typeof parseJson !== 'function' || typeof normalizePlan !== 'function' || typeof strongBrain !== 'function') {
     throw new TypeError('Dual-Brain v3 requires callChat, parseJson, normalizePlan, and strongBrain functions.');
   }
@@ -282,9 +282,11 @@ function createStoryForgeBrainEngine({ callChat, parseJson, normalizePlan, stron
     const request = normalizeInput(input);
     const decision = chooseBrain(request);
     const providerMode = String(process.env.STORYFORGE_PLANNER_PROVIDER || 'auto').trim().toLowerCase();
+    const strictPoloMode = strictPolo || providerMode === 'polo';
     const explicitBrainMode = ['quick', 'strong'].includes(request.brainMode);
+    // An explicit POLO deployment setting takes precedence over UI brain-mode hints.
     const shouldUsePolo = poloBrain && poloBrain.configured &&
-      !explicitBrainMode && !['agnes', 'legacy'].includes(providerMode);
+      (strictPoloMode || (!explicitBrainMode && !['agnes', 'legacy'].includes(providerMode)));
 
     if (shouldUsePolo) {
       try {
@@ -300,27 +302,29 @@ function createStoryForgeBrainEngine({ callChat, parseJson, normalizePlan, stron
           quickError: null
         });
       } catch (poloError) {
-        if (!fallbackToStrong) throw poloError;
-        console.warn('[StoryForge planning] POLO primary planning failed; using the configured Agnes recovery path:', String(poloError?.message || poloError).slice(0, 400));
+        const detail = String(poloError?.message || poloError || 'Unknown POLO planning error').slice(0, 500);
+        if (strictPoloMode || !fallbackToStrong) {
+          const strictError = new Error(`POLO primary planning failed; Agnes fallback is disabled: ${detail}`);
+          strictError.cause = poloError;
+          strictError.brainStage = 'polo';
+          console.error('[StoryForge planning] POLO primary planning failed in strict mode:', detail);
+          throw strictError;
+        }
+        console.warn('[StoryForge planning] POLO primary planning failed; using the configured Agnes recovery path:', detail);
         return strongRun(request, {
           ...decision,
           reason: 'POLO primary planning was unavailable or failed validation; the existing Agnes supervisor was used as recovery.',
           fallbackUsed: true,
-          quickError: String(poloError?.message || poloError).slice(0, 300)
+          quickError: detail.slice(0, 300)
         });
       }
     }
 
-    if (providerMode === 'polo' && !explicitBrainMode && (!poloBrain || !poloBrain.configured)) {
-      const missingPolo = new Error('POLO is selected as the primary planner but POLO_API_BASE_URL or POLO_API_TOKEN is not configured.');
-      if (!fallbackToStrong) throw missingPolo;
-      console.warn('[StoryForge planning] POLO is selected but not configured; using the configured Agnes recovery path.');
-      return strongRun(request, {
-        ...decision,
-        reason: 'POLO environment settings are incomplete; the existing Agnes supervisor was used as recovery.',
-        fallbackUsed: true,
-        quickError: missingPolo.message
-      });
+    if (strictPoloMode && (!poloBrain || !poloBrain.configured)) {
+      const missingPolo = new Error('POLO is selected as the primary planner but is not configured. Set POLO_API_BASE_URL and POLO_API_TOKEN in the StoryForge service environment.');
+      missingPolo.brainStage = 'polo';
+      console.error('[StoryForge planning] POLO strict mode is enabled, but the POLO adapter is not configured.');
+      throw missingPolo;
     }
 
     if (decision.brain === 'strong') return strongRun(request, decision);
