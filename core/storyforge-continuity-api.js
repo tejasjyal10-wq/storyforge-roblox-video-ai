@@ -63,6 +63,34 @@ function parseModelJson(content) {
   throw new Error('The planning model did not return valid JSON (' + detail + '). Please retry the story plan.');
 }
 
+function isJsonModeUnsupportedError(error) {
+  const status = Number(error?.status);
+  if (![400, 404, 422].includes(status)) return false;
+  const message = String(error?.message || error || '').toLowerCase();
+  const mentionsJsonMode = /response[_ ]format|json[_ ]object|json mode|structured output/.test(message);
+  const rejectsJsonMode = /unsupported|not supported|unrecognized|unknown|invalid|does not support|not allowed|unexpected/.test(message);
+  return mentionsJsonMode && rejectsJsonMode;
+}
+
+async function requestChatCompletion(providerRequest, url, body, state = {}) {
+  if (typeof providerRequest !== 'function') throw new TypeError('A provider request function is required.');
+  if (state.jsonModeSupported === false) return providerRequest(url, body);
+
+  try {
+    const result = await providerRequest(url, {
+      ...body,
+      response_format: { type: 'json_object' }
+    });
+    state.jsonModeSupported = true;
+    return result;
+  } catch (error) {
+    if (!isJsonModeUnsupportedError(error)) throw error;
+    state.jsonModeSupported = false;
+    console.warn('[StoryForge planning] Provider rejected JSON response mode; using the strict-prompt fallback.');
+    return providerRequest(url, body);
+  }
+}
+
 function normalizePlan(raw, sceneCount, visualStyle = 'Cinematic 3D') {
   const requested = normalizeSceneCount(sceneCount);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new TypeError('A story plan object is required.');
@@ -174,6 +202,7 @@ function buildCharacterReferencePrompt(movieBible) {
 function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agnes-2.5-flash', imageModel = 'agnes-image-2.5-flash' } = {}) {
   if (!express || typeof express.Router !== 'function') throw new TypeError('Express is required to create the continuity router.');
   const router = express.Router();
+  const chatResponseFormatState = {};
   const base = String(baseUrl || 'https://apihub.agnes-ai.com').replace(/\/$/, '');
 
   async function providerRequest(url, body) {
@@ -197,7 +226,7 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
   }
 
   async function callChat({ system, user, maxTokens = 3500, temperature = 0.15 } = {}) {
-    const data = await providerRequest(`${base}/v1/chat/completions`, {
+    const data = await requestChatCompletion(providerRequest, `${base}/v1/chat/completions`, {
       model: plannerModel,
       temperature,
       max_tokens: maxTokens,
@@ -205,11 +234,14 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
         { role: 'system', content: String(system || '') },
         { role: 'user', content: String(user || '') }
       ]
-    });
+    }, chatResponseFormatState);
     const choice = data?.choices?.[0];
     const content = choice?.message?.content;
     if (choice?.finish_reason === 'length') {
-      console.warn(`[StoryForge planning] Agnes response reached max_tokens=${maxTokens} for model ${plannerModel}.`);
+      const error = new Error(`Agnes response was truncated at max_tokens=${maxTokens} for model ${plannerModel}; the planner must retry with a complete JSON response.`);
+      error.code = 'STORYFORGE_JSON_OUTPUT_TRUNCATED';
+      error.brainStage = 'parse';
+      throw error;
     }
     if (Array.isArray(content)) {
       console.info(`[StoryForge planning] Agnes returned ${content.length} structured content block(s); normalizing before JSON parsing.`);
@@ -301,6 +333,7 @@ module.exports = {
   MAX_REFERENCE_IMAGES,
   normalizeSceneCount,
   parseModelJson,
+  requestChatCompletion,
   normalizePlan,
   buildCharacterReferencePrompt,
   createContinuityRouter
