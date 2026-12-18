@@ -1,0 +1,43 @@
+# StoryForge — Server Engine v6 / MP4 installer repair
+
+This package contains the required repository updates for the confirmed
+Continuity Tests failure.
+
+## Files in this ZIP
+
+1. `package.json` — adds the compatibility repair to both `pretest` and
+   `prestart`, so GitHub Actions and Render apply it before the MP4 installer.
+2. `repair-storyforge-mp4-installer-v2.js` — updates the existing
+   `apply-storyforge-unlimited-mp4-v1.js` installer so it recognizes the exact
+   configurable generation-limit block created by Server Engine v6. It is
+   safe to run repeatedly and stops without writing if the expected source
+   block is not found.
+3. `tests/server-engine-v6-mp4-integration.test.js` — regression test that runs
+   the real repository `server.js` through the v6 patcher and then the MP4
+   patcher, checking the MP4 routes, cap guard, and idempotence.
+
+## Upload locations
+
+Upload the files into these exact paths in the repository:
+
+- ZIP root `package.json` → repository root `package.json` (replace existing).
+- ZIP root `repair-storyforge-mp4-installer-v2.js` → repository root.
+- ZIP `tests/server-engine-v6-mp4-integration.test.js` → repository `tests/`
+  folder (create the folder only if it does not already exist; it does in the
+  current repository).
+
+Do not upload this README over your main project README.
+
+## What happens after upload
+
+`npm test` runs its `pretest` step first. That applies the compatibility repair
+before Node loads the test files. The new integration test checks the exact
+v6 → MP4 installer order. Render's `npm start` runs `prestart`, which applies
+the same compatibility repair before server startup.
+
+## Verification note
+
+The patch and test JavaScript are syntax-checked in this package. The full
+integration test must be run by GitHub Actions after you upload these files;
+this ZIP alone cannot prove the hosted workflow has passed. If a later CI run
+fails, share its run link or logs before making additional changes.

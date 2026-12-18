@@ -5,9 +5,9 @@
   "description": "StoryForge website with continuity-aware scene planning and automatic multi-scene MP4 assembly",
   "main": "server.js",
   "scripts": {
-    "prestart": "node apply-storyforge-main-repair-v1.js && node apply-storyforge-production-reliability-v4.js && node apply-storyforge-volume-repair-v1.js && node apply-storyforge-audit-repair-v2.js",
+    "prestart": "node apply-storyforge-main-repair-v1.js && node apply-storyforge-production-reliability-v4.js && node apply-storyforge-volume-repair-v1.js && node apply-storyforge-audit-repair-v2.js && node repair-storyforge-mp4-installer-v2.js",
     "start": "node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node apply-storyforge-server-engine-v6.js && node apply-storyforge-unlimited-mp4-v1.js && node server.js",
-    "pretest": "node apply-storyforge-main-repair-v1.js && node apply-storyforge-production-reliability-v4.js --test-fixes && node apply-storyforge-volume-repair-v1.js && node apply-storyforge-audit-repair-v2.js",
+    "pretest": "node apply-storyforge-main-repair-v1.js && node apply-storyforge-production-reliability-v4.js --test-fixes && node apply-storyforge-volume-repair-v1.js && node apply-storyforge-audit-repair-v2.js && node repair-storyforge-mp4-installer-v2.js",
     "test": "node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node --test && node apply-storyforge-server-engine-v6.js && node apply-storyforge-unlimited-mp4-v1.js"
   },
   "dependencies": {
