@@ -16,7 +16,13 @@ function replaceOnce(source, before, after, label) {
 }
 
 function patchServer(source) {
-  if (source.includes(MARKER)) return source;
+  if (source.includes(MARKER)) {
+    const legacyLimit = "const generationLimitSetting = Number.parseInt(process.env.STORYFORGE_GENERATION_LIMIT ?? '3', 10);\nconst GENERATION_LIMIT = Number.isFinite(generationLimitSetting) && generationLimitSetting >= 0 ? generationLimitSetting : 3; // 0 disables StoryForge's own hourly cap; provider quotas still apply.";
+    const repairedLimit = "const generationLimitSetting = Number.parseInt(process.env.STORYFORGE_GENERATION_LIMIT ?? '12', 10);\nconst GENERATION_LIMIT = Number.isFinite(generationLimitSetting) && generationLimitSetting >= 0 ? generationLimitSetting : 12; // 0 disables StoryForge's own hourly cap; Agnes quotas still apply.";
+    return source.includes(legacyLimit)
+      ? replaceOnce(source, legacyLimit, repairedLimit, 'legacy installed generation cap')
+      : source;
+  }
   let result = source;
   result = replaceOnce(
     result,
@@ -24,10 +30,18 @@ function patchServer(source) {
     "const crypto = require('crypto');\nconst { createVideoMerger } = require('./core/storyforge-video-merger'); // " + MARKER,
     'server imports'
   );
+  const generationLimitAnchors = [
+    'const GENERATION_LIMIT = 3;',
+    'const GENERATION_LIMIT = 12; // Up to 10 scene clips plus room for retries/new standalone clips per hour.'
+  ];
+  const matchingGenerationLimits = generationLimitAnchors.filter(anchor => result.includes(anchor));
+  if (matchingGenerationLimits.length !== 1) {
+    throw new Error('MP4 repair expected exactly one supported generation-limit declaration (3 or 12). No files were changed.');
+  }
   result = replaceOnce(
     result,
-    'const GENERATION_LIMIT = 3;',
-    "const generationLimitSetting = Number.parseInt(process.env.STORYFORGE_GENERATION_LIMIT ?? '3', 10);\nconst GENERATION_LIMIT = Number.isFinite(generationLimitSetting) && generationLimitSetting >= 0 ? generationLimitSetting : 3; // 0 disables StoryForge's own hourly cap; provider quotas still apply.",
+    matchingGenerationLimits[0],
+    "const generationLimitSetting = Number.parseInt(process.env.STORYFORGE_GENERATION_LIMIT ?? '12', 10);\nconst GENERATION_LIMIT = Number.isFinite(generationLimitSetting) && generationLimitSetting >= 0 ? generationLimitSetting : 12; // 0 disables StoryForge's own hourly cap; Agnes quotas still apply.",
     'generation limit setting'
   );
   result = replaceOnce(
@@ -77,8 +91,120 @@ app.get('/api/videos/:videoKey/review',`;
   return result;
 }
 
+function buildMergeHelper() {
+  return String.raw`    async function ensureMergedOutput() {
+      if (mergeBusy) return null;
+      mergeBusy = true;
+      try {
+        const clips = [...(state.completedScenes || [])].sort((a, b) => Number(a.number) - Number(b.number));
+        if (clips.length !== total || clips.some(clip => !clip.jobId)) {
+          throw new Error('The MP4 merge needs a saved StoryForge job ID for every scene. Generate the scenes again after installing this repair to enable automatic merging.');
+        }
+
+        function clearExpiredMerge() {
+          state.mergeJobId = null;
+          state.mergedVideoUrl = null;
+          state.mergedDownloadUrl = null;
+          state.mergeStatus = 'expired';
+          persist();
+        }
+
+        async function startMerge() {
+          const created = await api('/api/videos/merge', {
+            method: 'POST',
+            body: JSON.stringify({ jobIds: clips.map(clip => clip.jobId) })
+          });
+          if (!created.mergeId) throw new Error('The server did not return an MP4 merge job ID.');
+          state.mergeJobId = created.mergeId;
+          state.mergeStatus = created.status || 'processing';
+          persist();
+          return created;
+        }
+
+        let merge = null;
+        let restartedExpiredMerge = false;
+        if (state.mergeJobId) {
+          try {
+            merge = await api('/api/merges/' + encodeURIComponent(state.mergeJobId));
+          } catch (error) {
+            if (!/\b404\b|not found|expired|not available/i.test(String(error.message || error))) throw error;
+            clearExpiredMerge();
+            restartedExpiredMerge = true;
+          }
+        } else if (state.mergedVideoUrl || state.mergedDownloadUrl) {
+          // The URL may have survived in localStorage after Render recycled its temporary files.
+          const savedUrl = state.mergedVideoUrl || state.mergedDownloadUrl;
+          let stillAvailable = false;
+          try {
+            const parsed = new URL(savedUrl, window.location.href);
+            if (parsed.origin === window.location.origin) {
+              const response = await fetch(parsed.href, { method: 'HEAD' });
+              stillAvailable = response.ok;
+              if (stillAvailable) return savedUrl;
+            }
+          } catch {}
+          if (!stillAvailable) clearExpiredMerge();
+        }
+
+        if (!merge) merge = await startMerge();
+        const deadline = Date.now() + 8 * 60 * 1000;
+        while (Date.now() < deadline) {
+          if (merge.status === 'completed' && merge.downloadUrl) {
+            state.mergedVideoUrl = merge.videoUrl || merge.downloadUrl;
+            state.mergedDownloadUrl = merge.downloadUrl || merge.videoUrl;
+            state.mergeStatus = 'completed';
+            persist();
+            renderGallery();
+            return state.mergedVideoUrl;
+          }
+          if (merge.status === 'failed') throw new Error(merge.error || 'The MP4 merge failed. Your individual scene clips are still available.');
+          await wait(4000);
+          try {
+            merge = await api('/api/merges/' + encodeURIComponent(state.mergeJobId));
+          } catch (error) {
+            if (!restartedExpiredMerge && /\b404\b|not found|expired|not available/i.test(String(error.message || error))) {
+              clearExpiredMerge();
+              restartedExpiredMerge = true;
+              merge = await startMerge();
+              continue;
+            }
+            throw error;
+          }
+          state.mergeStatus = merge.status || 'processing';
+          persist();
+        }
+        throw new Error('MP4 assembly is taking longer than expected. Your scene clips are saved; press RESUME STORY GENERATION to check the merge again.');
+      } finally {
+        mergeBusy = false;
+      }
+    }
+
+`;
+}
+
+function replaceBetween(source, startAnchor, endAnchor, replacement, label) {
+  const start = source.indexOf(startAnchor);
+  if (start < 0) throw new Error(`MP4 repair could not locate ${label}. No files were changed.`);
+  if (source.indexOf(startAnchor, start + startAnchor.length) >= 0) throw new Error(`MP4 repair found multiple ${label} start anchors. No files were changed.`);
+  const end = source.indexOf(endAnchor, start + startAnchor.length);
+  if (end < 0) throw new Error(`MP4 repair could not locate the end of ${label}. No files were changed.`);
+  return source.slice(0, start) + replacement + source.slice(end);
+}
+
+function upgradePatchedFrontend(source) {
+  let result = source;
+  if (!result.includes('restartedExpiredMerge')) {
+    result = replaceBetween(result, '    async function ensureMergedOutput() {', '\n    async function createPlan() {', buildMergeHelper(), 'saved MP4 merge recovery helper');
+  }
+  const oldReloadCheck = 'if (state.completedScenes.length === total && !state.mergedVideoUrl && state.completedScenes.every(clip => clip.jobId)) {';
+  const newReloadCheck = 'if (state.completedScenes.length === total && state.completedScenes.every(clip => clip.jobId)) {';
+  if (result.includes(oldReloadCheck)) result = replaceOnce(result, oldReloadCheck, newReloadCheck, 'saved merge recovery reload check');
+  new vm.Script(result, { filename: 'public/storyforge-continuity.js' });
+  return result;
+}
+
 function patchFrontend(source) {
-  if (source.includes(MARKER)) return source;
+  if (source.includes(MARKER)) return upgradePatchedFrontend(source);
   let result = source;
   result = replaceOnce(
     result,
@@ -131,52 +257,7 @@ function patchFrontend(source) {
     'merge concurrency state'
   );
 
-  const mergeHelper = String.raw`    async function ensureMergedOutput() {
-      if (state.mergedVideoUrl) return state.mergedVideoUrl;
-      if (mergeBusy) return null;
-      mergeBusy = true;
-      try {
-        const clips = [...(state.completedScenes || [])].sort((a, b) => Number(a.number) - Number(b.number));
-        if (clips.length !== total || clips.some(clip => !clip.jobId)) {
-          throw new Error('The MP4 merge needs a saved StoryForge job ID for every scene. Generate the scenes again after installing this repair to enable automatic merging.');
-        }
-        let merge = null;
-        if (state.mergeJobId) {
-          merge = await api('/api/merges/' + encodeURIComponent(state.mergeJobId));
-        }
-        if (!merge) {
-          merge = await api('/api/videos/merge', {
-            method: 'POST',
-            body: JSON.stringify({ jobIds: clips.map(clip => clip.jobId) })
-          });
-          if (!merge.mergeId) throw new Error('The server did not return an MP4 merge job ID.');
-          state.mergeJobId = merge.mergeId;
-          state.mergeStatus = merge.status || 'processing';
-          persist();
-        }
-        const deadline = Date.now() + 8 * 60 * 1000;
-        while (Date.now() < deadline) {
-          if (merge.status === 'completed' && merge.downloadUrl) {
-            state.mergedVideoUrl = merge.videoUrl || merge.downloadUrl;
-            state.mergedDownloadUrl = merge.downloadUrl || merge.videoUrl;
-            state.mergeStatus = 'completed';
-            persist();
-            renderGallery();
-            return state.mergedVideoUrl;
-          }
-          if (merge.status === 'failed') throw new Error(merge.error || 'The MP4 merge failed. Your individual scene clips are still available.');
-          await wait(4000);
-          merge = await api('/api/merges/' + encodeURIComponent(state.mergeJobId));
-          state.mergeStatus = merge.status || 'processing';
-          persist();
-        }
-        throw new Error('MP4 assembly is taking longer than expected. Your scene clips are saved; press RESUME STORY GENERATION to check the merge again.');
-      } finally {
-        mergeBusy = false;
-      }
-    }
-
-`;
+  const mergeHelper = buildMergeHelper();
   result = replaceOnce(result, '    async function createPlan() {', mergeHelper + '    async function createPlan() {', 'automatic merge helper insertion point');
   result = replaceOnce(
     result,
@@ -195,7 +276,7 @@ function patchFrontend(source) {
     '    if (state.plan) renderMovieBible();\n    if (state.completedScenes.length) renderGallery();',
     `    if (state.plan) renderMovieBible();
     if (state.completedScenes.length) renderGallery();
-    if (state.completedScenes.length === total && !state.mergedVideoUrl && state.completedScenes.every(clip => clip.jobId)) {
+    if (state.completedScenes.length === total && state.completedScenes.every(clip => clip.jobId)) {
       setStatus('Your scene clips are saved. StoryForge is checking the automatic MP4 merge…', 'working');
       void ensureMergedOutput().then(() => {
         state.status = 'completed';
