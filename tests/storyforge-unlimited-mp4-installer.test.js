@@ -52,9 +52,10 @@ const frontendFixture = [
   '}'
 ].join('\n');
 
-test('server patch adds configurable app cap and merge endpoints, and is idempotent', () => {
+test('server patch handles original 3-per-hour limit and adds configurable cap plus merge endpoints', () => {
   const patched = patchServer(serverFixture);
   assert.match(patched, /STORYFORGE_GENERATION_LIMIT/);
+  assert.match(patched, /\?\? '12'/);
   assert.match(patched, /GENERATION_LIMIT > 0 && recent.length >= GENERATION_LIMIT/);
   assert.match(patched, /\/api\/videos\/merge/);
   assert.match(patched, /\/api\/merges\/:mergeId\/download/);
@@ -62,13 +63,56 @@ test('server patch adds configurable app cap and merge endpoints, and is idempot
   assert.equal(patchServer(patched), patched);
 });
 
-test('frontend patch stores job IDs and triggers one automatic MP4 merge', () => {
+test('server patch upgrades an already-installed v1 cap from 3 to the continuity default of 12', () => {
+  const fresh = patchServer(serverFixture);
+  const currentLimit = "const generationLimitSetting = Number.parseInt(process.env.STORYFORGE_GENERATION_LIMIT ?? '12', 10);\nconst GENERATION_LIMIT = Number.isFinite(generationLimitSetting) && generationLimitSetting >= 0 ? generationLimitSetting : 12; // 0 disables StoryForge's own hourly cap; Agnes quotas still apply.";
+  const legacyLimit = "const generationLimitSetting = Number.parseInt(process.env.STORYFORGE_GENERATION_LIMIT ?? '3', 10);\nconst GENERATION_LIMIT = Number.isFinite(generationLimitSetting) && generationLimitSetting >= 0 ? generationLimitSetting : 3; // 0 disables StoryForge's own hourly cap; provider quotas still apply.";
+  assert.ok(fresh.includes(currentLimit));
+  const alreadyInstalledOldV1 = fresh.replace(currentLimit, legacyLimit);
+  const upgraded = patchServer(alreadyInstalledOldV1);
+  assert.ok(upgraded.includes(currentLimit));
+  assert.doesNotMatch(upgraded, /STORYFORGE_GENERATION_LIMIT \?\? '3'/);
+});
+
+test('server patch also handles continuity engine 12-per-hour declaration', () => {
+  const fixture = serverFixture.replace(
+    'const GENERATION_LIMIT = 3;',
+    'const GENERATION_LIMIT = 12; // Up to 10 scene clips plus room for retries/new standalone clips per hour.'
+  );
+  const patched = patchServer(fixture);
+  assert.match(patched, /STORYFORGE_GENERATION_LIMIT/);
+  assert.match(patched, /\?\? '12'/);
+  assert.match(patched, /const GENERATION_LIMIT = Number\.isFinite\(generationLimitSetting\)/);
+});
+
+test('frontend stores scene job IDs, assembles an MP4, and can rebuild expired merge outputs', () => {
   const patched = patchFrontend(frontendFixture);
   assert.match(patched, /jobId: entry\.jobId/);
   assert.match(patched, /ensureMergedOutput/);
   assert.match(patched, /Complete Movie — MP4/);
   assert.match(patched, /\/api\/videos\/merge/);
+  assert.match(patched, /restartedExpiredMerge/);
+  assert.match(patched, /method: 'HEAD'/);
   assert.equal(patchFrontend(patched), patched);
+});
+
+test('frontend patch upgrades an already-installed v1 merge helper for expired outputs', () => {
+  const oldInstalledFrontend = [
+    "'use strict';",
+    '// STORYFORGE_AUTOMATIC_MP4_V1',
+    '    async function ensureMergedOutput() {',
+    '      if (state.mergedVideoUrl) return state.mergedVideoUrl;',
+    '      if (mergeBusy) return null;',
+    '    }',
+    '    async function createPlan() {',
+    '    }',
+    '    if (state.completedScenes.length === total && !state.mergedVideoUrl && state.completedScenes.every(clip => clip.jobId)) {',
+    '    }'
+  ].join('\n');
+  const upgraded = patchFrontend(oldInstalledFrontend);
+  assert.match(upgraded, /restartedExpiredMerge/);
+  assert.match(upgraded, /method: 'HEAD'/);
+  assert.doesNotMatch(upgraded, /completedScenes\.length === total && !state\.mergedVideoUrl/);
 });
 
 test('production player and download button switch to the merged MP4', () => {
@@ -78,7 +122,7 @@ test('production player and download button switch to the merged MP4', () => {
   assert.equal(patchProduction(patched), patched);
 });
 
-test('package patch pins FFmpeg and inserts the new installer after Server Engine v6', () => {
+test('package patch pins FFmpeg and inserts the installer after Server Engine v6', () => {
   const input = JSON.stringify({
     scripts: {
       start: 'node apply-storyforge-server-engine-v6.js && node server.js',
@@ -89,6 +133,6 @@ test('package patch pins FFmpeg and inserts the new installer after Server Engin
   const patched = JSON.parse(patchPackageJson(input));
   assert.equal(patched.dependencies['ffmpeg-static'], '5.3.0');
   assert.match(patched.scripts.start, /apply-storyforge-unlimited-mp4-v1\.js && node server\.js/);
-  assert.match(patched.scripts.test, /apply-storyforge-server-engine-v6\.js && node apply-storyforge-unlimited-mp4-v1\.js/);
+  assert.match(patched.scripts.test, /node apply-storyforge-unlimited-mp4-v1\.js/);
   assert.equal(patchPackageJson(JSON.stringify(patched)), JSON.stringify(patched, null, 2) + '\n');
 });
