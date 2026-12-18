@@ -19,7 +19,7 @@ test('backend allows eight total Agnes submission attempts', () => {
 test('Studio offers only clip lengths accepted by the current generation endpoint', () => {
   const values = [...studioHtml.matchAll(/<option value="(\d+)"/g)].map(match => match[1]);
   assert.deepEqual(values.filter(value => ['4', '8', '12'].includes(value)), ['4', '8', '12']);
-  assert.match(studioHtml, /Longer multi-clip story assembly is not connected yet/);
+  assert.match(studioHtml, /A story can contain multiple scenes, and StoryForge assembles the completed clips into one movie\./);
 });
 
 test('Studio stores the chosen duration and Production sends it to the backend', () => {
