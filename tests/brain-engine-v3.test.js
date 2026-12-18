@@ -169,6 +169,25 @@ test('Quick Brain uses exactly one AI call and adds job-scoped memory to every s
   assert.equal(result.agentReport.supervisor.status, 'approved');
 });
 
+test('Quick Brain retries a malformed JSON response before escalating', async () => {
+  let calls = 0;
+  const raw = makePlan(2);
+  const engine = makeEngine({
+    callChat: async () => {
+      calls += 1;
+      return calls === 1 ? '{malformed response' : JSON.stringify(raw);
+    }
+  });
+  const result = await engine.run({
+    storyIdea: 'Aarav finds a map.',
+    sceneCount: 2,
+    brainMode: 'quick'
+  });
+  assert.equal(calls, 2);
+  assert.equal(result.agentReport.brainEngine.selected, 'quick');
+  assert.equal(result.scenePrompts.length, 2);
+});
+
 test('Strong Brain directs planning and Quick Brain performs only local execution', async () => {
   let strongCalls = 0;
   let quickCalls = 0;
