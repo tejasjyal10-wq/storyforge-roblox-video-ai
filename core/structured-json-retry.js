@@ -54,7 +54,6 @@ async function requestStructuredJson({
 
   const attempts = Math.max(1, Number(maxAttempts) || 2);
   let lastError;
-  let previousOutput = "";
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     const request = {
@@ -64,7 +63,7 @@ async function requestStructuredJson({
         : `${String(system || "")}\n\nSTRICT JSON RECOVERY: Return exactly one valid JSON object. No Markdown, code fences, explanations, or text outside the JSON.`,
       user: attempt === 1
         ? String(user || "")
-        : `${String(user || "")}\n\nPrevious response for correction only:\n${previousOutput.slice(0, 12000)}\n\nValidation/parsing error: ${lastError?.message || "Invalid JSON"}\n\nCorrect the response and return only the complete valid JSON object.`,
+        : String(user || "") + "\\n\\nSTRICT JSON RECOVERY: The previous attempt could not be parsed or failed validation (" + String(lastError?.message || "Invalid JSON").slice(0, 320) + "). Rebuild the complete response from the original instructions. Do not quote, continue, or repeat the previous response. Return one complete valid JSON object only.",
       maxTokens,
       temperature: attempt === 1 ? temperature : Math.min(Number(temperature) || 0.15, 0.1)
     };
@@ -77,7 +76,6 @@ async function requestStructuredJson({
         response?.content ??
         response
       );
-      previousOutput = raw;
 
       if (!raw) throw new Error("The model returned an empty response.");
       const cleaned = stripJsonFences(raw);
