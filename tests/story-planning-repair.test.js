@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createStoryPlanningJobManager } = require('../core/story-planning-job-manager');
 const { requestStructuredJson } = require('../core/structured-json-retry');
+const { requestChatCompletion } = require('../core/storyforge-continuity-api');
 const { applyStoryPlanningPatches } = require('../apply-story-planning-repair');
 
 const validPlan = {
@@ -145,6 +146,41 @@ test('queued or interrupted PostgreSQL planning jobs are resumed after server st
   assert.equal(complete.result.scenes.length, 1);
 });
 
+test('chat completion prefers JSON mode and caches unsupported-provider fallback', async () => {
+  const state = {};
+  const requests = [];
+  const providerRequest = async (url, body) => {
+    requests.push({ url, body });
+    if (requests.length === 1) {
+      const error = new Error('Agnes 400: unsupported response_format json_object');
+      error.status = 400;
+      throw error;
+    }
+    return { choices: [{ message: { content: '{"valid":true}' }, finish_reason: 'stop' }] };
+  };
+
+  const first = await requestChatCompletion(providerRequest, 'https://example.test/chat', { model: 'test', messages: [] }, state);
+  assert.equal(first.choices[0].message.content, '{"valid":true}');
+  assert.deepEqual(requests[0].body.response_format, { type: 'json_object' });
+  assert.equal(requests[1].body.response_format, undefined);
+  assert.equal(state.jsonModeSupported, false);
+
+  await requestChatCompletion(providerRequest, 'https://example.test/chat', { model: 'test', messages: [] }, state);
+  assert.equal(requests.length, 3, 'unsupported JSON mode should not be retried on every model call');
+  assert.equal(requests[2].body.response_format, undefined);
+});
+
+test('chat completion keeps JSON mode enabled when the provider accepts it', async () => {
+  let requestBody;
+  const state = {};
+  await requestChatCompletion(async (_url, body) => {
+    requestBody = body;
+    return { choices: [{ message: { content: '{"valid":true}' }, finish_reason: 'stop' }] };
+  }, 'https://example.test/chat', { model: 'test', messages: [] }, state);
+  assert.deepEqual(requestBody.response_format, { type: 'json_object' });
+  assert.equal(state.jsonModeSupported, true);
+});
+
 test('structured model output retries malformed JSON and validates the recovered object', async () => {
   let calls = 0;
   const value = await requestStructuredJson({
@@ -160,7 +196,8 @@ test('structured model output retries malformed JSON and validates the recovered
       calls += 1;
       if (calls === 1) return '{bad json';
       assert.match(request.system, /STRICT JSON RECOVERY/);
-      assert.match(request.user, /Previous response for correction only/);
+      assert.match(request.user, /STRICT JSON RECOVERY/);
+      assert.doesNotMatch(request.user, /bad json/);
       return JSON.stringify({ valid: true, scenes: [1] });
     }
   });
