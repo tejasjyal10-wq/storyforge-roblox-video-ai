@@ -1076,3 +1076,42 @@ a {
         font-size: 10px;
     }
 }
+
+
+/* PORTRAIT HERO: make the CTA printed in the artwork the real link.
+   The source artwork is 942 × 1666, so keep its aspect ratio and position
+   the invisible accessible link over the printed CREATE YOUR STORY button. */
+@media (orientation: portrait), (max-width: 600px) {
+  .hero-art {
+    width: auto !important;
+    height: 100% !important;
+    aspect-ratio: 942 / 1666;
+    left: 50% !important;
+    right: auto !important;
+    top: 0 !important;
+    transform: translateX(-50%);
+    background-size: 100% 100% !important;
+    background-position: center center !important;
+    pointer-events: none;
+  }
+
+  .hero-art .portrait-create-hotspot {
+    position: absolute;
+    z-index: 5;
+    left: 17%;
+    top: 84%;
+    width: 66%;
+    height: 6.5%;
+    display: block;
+    pointer-events: auto;
+    border-radius: 12px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* The portrait artwork already contains the headline, description and CTA. */
+  .hero-content,
+  .hero-bottom-label {
+    display: none !important;
+  }
+}
