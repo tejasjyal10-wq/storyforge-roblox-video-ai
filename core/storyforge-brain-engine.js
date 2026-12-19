@@ -3,6 +3,7 @@
 const { buildContinuityGuard, buildFinalScenePrompt } = require('../agents/master-production-supervisor');
 const { attachStoryMemory } = require('./storyforge-brain-memory');
 const { inspectProductionPlan, applySafeMetadataRepairs, assertPlanPasses } = require('./storyforge-brain-self-check');
+const { requestStructuredJson } = require('./structured-json-retry');
 
 const ENGINE_VERSION = 3;
 const MAX_SCENE_PROMPT_CHARS = 11500;
@@ -195,19 +196,41 @@ function createStoryForgeBrainEngine({ callChat, parseJson, normalizePlan, stron
       audio: request.audio,
       task: 'Return a complete movie bible, a distinct chronological scene plan, and one specific action-driven video prompt for every scene in a single pass.'
     };
-    let raw;
-    try {
-      raw = await callChat({ role: 'StoryForge Quick Brain v3', system: quickSystemPrompt(), user: JSON.stringify(payload), maxTokens: QUICK_MAX_TOKENS, temperature: 0.15 });
-    } catch (error) {
-      const providerError = error instanceof Error ? error : new Error(String(error || 'Agnes provider request failed.'));
-      providerError.brainStage = 'provider';
-      throw providerError;
-    }
+    let modelCalls = 0;
     let parsed;
     try {
-      parsed = parseJson(raw);
+      parsed = await requestStructuredJson({
+        callChat: async options => {
+          modelCalls += 1;
+          return callChat(options);
+        },
+        parseJson,
+        role: 'StoryForge Quick Brain v3',
+        system: quickSystemPrompt(),
+        user: JSON.stringify(payload),
+        maxTokens: QUICK_MAX_TOKENS,
+        temperature: 0.15,
+        maxAttempts: 2,
+        validate: value => {
+          normalizePlan(value, request.sceneCount, request.visualStyle);
+          const prompts = Array.isArray(value?.scenePrompts) ? value.scenePrompts : [];
+          if (prompts.length !== request.sceneCount) {
+            throw new Error(`Quick Brain returned ${prompts.length} prompts for ${request.sceneCount} scenes.`);
+          }
+          prompts.forEach((item, index) => {
+            const promptText = typeof item === 'string' ? item : item && (item.prompt || item.scenePrompt || item.videoPrompt);
+            if (typeof promptText !== 'string' || !promptText.trim()) {
+              throw new Error(`Quick Brain returned an empty prompt for scene ${index + 1}.`);
+            }
+            if (item && typeof item === 'object' && item.sceneNumber !== undefined && Number(item.sceneNumber) !== index + 1) {
+              throw new Error(`Quick Brain prompt numbering is incorrect for scene ${index + 1}.`);
+            }
+          });
+          return value;
+        }
+      });
     } catch (error) {
-      error.brainStage = 'parse';
+      if (!error.brainStage) error.brainStage = 'parse';
       throw error;
     }
     let plan;
@@ -259,7 +282,7 @@ function createStoryForgeBrainEngine({ callChat, parseJson, normalizePlan, stron
         videoWorkerMaximumConcurrency: 3
       }
     };
-    return finishResult(result, request, { selected: 'quick', reason: 'One-pass Quick Brain planning passed local validation.', score: 0, threshold: STRONG_THRESHOLD }, { modelCalls: 1, fallbackUsed: false });
+    return finishResult(result, request, { selected: 'quick', reason: 'Quick Brain planning passed structured-output validation.', score: 0, threshold: STRONG_THRESHOLD }, { modelCalls, fallbackUsed: false });
   }
 
   async function strongRun(input = {}, decision = {}) {
