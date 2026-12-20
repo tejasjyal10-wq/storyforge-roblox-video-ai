@@ -6,4 +6,20 @@
 <section class="toolbar"><div class="tabs"><button class="tab active" data-tab="characters">CHARACTERS</button><button class="tab" data-tab="assets">ASSET STORAGE</button></div><div class="actions"><input id="search" type="search" placeholder="Search library…"><button class="primary" id="addButton">+ NEW CHARACTER</button></div></section><div id="notice" class="notice" role="status"></div>
 <section id="charactersPanel"><div id="characterGrid" class="grid"></div></section>
 <section id="assetsPanel" hidden><div class="asset-form"><div><p class="eyebrow">SAVE A RESOURCE</p><h2>Add an asset link</h2><p class="muted">This first version saves a reusable file URL and its details. Direct uploads and cloud-bucket integration will be added in the next storage step.</p></div><form id="assetForm"><input name="name" placeholder="Asset name" required maxlength="120"><select name="asset_type"><option value="image">Image</option><option value="video">Video</option><option value="audio">Audio</option><option value="document">Document</option><option value="other">Other</option></select><input name="file_url" type="url" placeholder="https://… file URL" required><input name="description" placeholder="Description (optional)"><button class="primary">SAVE ASSET</button></form></div><div id="assetList" class="asset-list"></div></section></main>
-<script src="/library.js"></script></body></html>
+<dialog id="characterDialog"><form id="characterForm"><div class="dialog-head"><div><p class="eyebrow">CHARACTER PROFILE</p><h2 id="dialogTitle">Create character</h2></div><button type="button" class="close" id="closeDialog">×</button></div><input type="hidden" name="id"><label>Character name<input name="name" required maxlength="100" placeholder="e.g. Alex"></label><label>Role<input name="role" maxlength="100" placeholder="Protagonist, mentor, rival…"></label><label>Short description<textarea name="description" rows="2"></textarea></label><label>Appearance<textarea name="appearance" rows="2" placeholder="Clothing, features, visual style…"></textarea></label><label>Personality<textarea name="personality" rows="2"></textarea></label><label>Voice notes<input name="voice" maxlength="300"></label><label>Reference image URL<input name="image_url" type="url" placeholder="https://…"></label>
+<label>Tags<input name="tags" placeholder="hero, school, fantasy"></label>
+<section class="artwork-tools" aria-labelledby="artworkHeading">
+  <div class="artwork-tools-head">
+    <div><p class="eyebrow">AI IMAGE GENERATION</p><h3 id="artworkHeading">Character artwork</h3><p class="muted">Generate a visual portrait from the character’s saved appearance and description.</p></div>
+    <label class="artwork-style-label" for="artworkStyle">ARTWORK STYLE
+      <select id="artworkStyle">
+        <option value="Roblox-inspired 3D cinematic">Roblox-inspired 3D</option>
+        <option value="Realistic cinematic character illustration">Realistic cinematic</option>
+        <option value="Anime-inspired character illustration">Anime-inspired</option>
+      </select>
+    </label>
+  </div>
+  <div id="artworkPreview" class="artwork-preview" aria-live="polite"><span>Artwork not created yet. Generate an image to see it here.</span></div>
+  <div class="artwork-actions"><button type="button" class="primary" id="generateArtworkButton">GENERATE ARTWORK</button><p id="artworkStatus" class="artwork-status" role="status"></p></div>
+</section>
+<div class="dialog-actions"><button type="button" class="secondary" id="cancelDialog">CANCEL</button><button class="primary">SAVE CHARACTER</button></div></form></dialog><script src="/library.js"></script></body></html>
