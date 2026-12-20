@@ -8,6 +8,7 @@ const { createPostgresStore } = require('./core/postgres-store');
 const { recoverPersistedJob } = require('./core/postgres-job-lifecycle');
 const { createLearningRouter } = require('./storyforge-learning');
 const { splitStoryIntoScenes } = require('./storyforge-local-planner');
+const { createLibraryRouter } = require('./core/library-router');
 
 const app = express();
 const sharedPostgresStore = createPostgresStore();
@@ -45,6 +46,7 @@ app.use((_req, res, next) => {
 });
 app.use(express.json({ limit: '2mb' }));
 app.use('/api/learning', createLearningRouter());
+app.use('/api/library', createLibraryRouter({ database: sharedPostgresStore }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 // Backward-compatible entry for the original prompt route. Studio is the maintained prompt workflow.
