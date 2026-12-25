@@ -75,15 +75,32 @@ function patchContinuityUi(source) {
 }
 
 function patchBrainEngine(source) {
-  if (source.includes(`${MARKER}_PLANNER`)) return source;
-  const oldBlock = "    const shouldUsePolo = poloBrain && poloBrain.configured &&\n      (strictPoloMode || (!explicitBrainMode && !['agnes', 'legacy'].includes(providerMode)));";
-  const newBlock = `    // ${MARKER}_PLANNER: keep StoryForge on Agnes unless an alternate planner is explicitly selected.\n    const shouldUsePolo = poloBrain && poloBrain.configured && strictPoloMode;`;
-  return replaceUnique(source, oldBlock, newBlock, 'the default planner-provider routing');
+  const plannerMarker = `${MARKER}_PLANNER`;
+  const autoBlock = [
+    "    const shouldUsePolo = poloBrain && poloBrain.configured &&",
+    "      (strictPoloMode || (!explicitBrainMode && !['agnes', 'legacy'].includes(providerMode)));"
+  ].join('\n');
+  const preferredBlock = `    // ${plannerMarker}: prefer POLO in automatic mode when configured; Agnes remains the recovery path.\n${autoBlock}`;
+  const oldMarkedBlock = `    // ${plannerMarker}: keep StoryForge on Agnes unless an alternate planner is explicitly selected.\n    const shouldUsePolo = poloBrain && poloBrain.configured && strictPoloMode;`;
+  const oldUnmarkedBlock = "    const shouldUsePolo = poloBrain && poloBrain.configured && strictPoloMode;";
+  if (source.includes(preferredBlock)) return source;
+  if (source.includes(oldMarkedBlock)) return source.replace(oldMarkedBlock, preferredBlock);
+  if (source.includes(oldUnmarkedBlock)) return source.replace(oldUnmarkedBlock, preferredBlock);
+  if (source.includes(autoBlock)) return source.replace(autoBlock, preferredBlock);
+  throw new Error(`${MARKER}: could not locate planner routing block; no files were changed.`);
+}
+function removeRetiredCloudflareInstaller(script) {
+  return String(script || '')
+    .replace('node apply-storyforge-cloudflare-ai-v1.js && ', '')
+    .replace(' && node apply-storyforge-cloudflare-ai-v1.js', '');
 }
 
 function patchPackageJson(source) {
   const pkg = JSON.parse(source);
   pkg.scripts = pkg.scripts || {};
+  for (const key of ['start', 'test']) {
+    pkg.scripts[key] = removeRetiredCloudflareInstaller(pkg.scripts[key]);
+  }
   const installer = 'node apply-storyforge-volume-repair-v1.js';
   for (const key of ['prestart', 'pretest']) {
     const current = String(pkg.scripts[key] || '');
@@ -92,7 +109,6 @@ function patchPackageJson(source) {
   }
   return `${JSON.stringify(pkg, null, 2)}\n`;
 }
-
 function atomicWrite(file, content) {
   const temporary = `${file}.${MARKER}.tmp`;
   fs.writeFileSync(temporary, content, 'utf8');

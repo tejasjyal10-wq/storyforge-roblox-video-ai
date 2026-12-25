@@ -46,7 +46,7 @@ test('continuity UI defaults to one worker and does not request a reference imag
   assert.match(patched, new RegExp(`${MARKER}_UI`));
 });
 
-test('planner uses Agnes unless POLO is explicitly selected', () => {
+test('planner prefers configured POLO in auto mode and upgrades the previous Agnes-only rule', () => {
   const source = [
     "const providerMode = String(process.env.STORYFORGE_PLANNER_PROVIDER || 'auto').trim().toLowerCase();",
     "const strictPoloMode = strictPolo || providerMode === 'polo';",
@@ -55,24 +55,32 @@ test('planner uses Agnes unless POLO is explicitly selected', () => {
     "      (strictPoloMode || (!explicitBrainMode && !['agnes', 'legacy'].includes(providerMode)));"
   ].join('\n');
   const patched = patchBrainEngine(source);
-  assert.match(patched, /shouldUsePolo = poloBrain && poloBrain\.configured && strictPoloMode/);
-  assert.match(patched, new RegExp(`${MARKER}_PLANNER`));
+  assert.ok(patched.includes('shouldUsePolo = poloBrain && poloBrain.configured &&'));
+  assert.ok(patched.includes("!['agnes', 'legacy'].includes(providerMode)"));
+  assert.ok(patched.includes('prefer POLO in automatic mode'));
+  assert.equal(patchBrainEngine(patched), patched);
+  const oldPolicy = source.replace(
+    "    const shouldUsePolo = poloBrain && poloBrain.configured &&\n      (strictPoloMode || (!explicitBrainMode && !['agnes', 'legacy'].includes(providerMode)));",
+    "    // " + MARKER + "_PLANNER: keep StoryForge on Agnes unless an alternate planner is explicitly selected.\n    const shouldUsePolo = poloBrain && poloBrain.configured && strictPoloMode;"
+  );
+  assert.ok(patchBrainEngine(oldPolicy).includes('prefer POLO in automatic mode'));
 });
-
 test('package lifecycle runs the patch before Render start and before tests', () => {
   const pkg = {
     scripts: {
       prestart: 'node apply-storyforge-main-repair-v1.js && node apply-storyforge-production-reliability-v4.js',
-      start: 'node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node apply-storyforge-server-engine-v6.js && node server.js',
+      start: 'node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node apply-storyforge-cloudflare-ai-v1.js && node apply-storyforge-server-engine-v6.js && node server.js',
       pretest: 'node apply-storyforge-main-repair-v1.js && node apply-storyforge-production-reliability-v4.js --test-fixes',
-      test: 'node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node --test && node apply-storyforge-server-engine-v6.js'
+      test: 'node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node apply-storyforge-cloudflare-ai-v1.js && node --test && node apply-storyforge-server-engine-v6.js'
     }
   };
   const patched = JSON.parse(patchPackageJson(JSON.stringify(pkg)));
   assert.match(patched.scripts.prestart, /apply-storyforge-volume-repair-v1\.js/);
   assert.match(patched.scripts.pretest, /apply-storyforge-volume-repair-v1\.js/);
-  assert.equal(patched.scripts.start, pkg.scripts.start);
-  assert.equal(patched.scripts.test, pkg.scripts.test);
+  assert.ok(!patched.scripts.start.includes('apply-storyforge-cloudflare-ai-v1.js'));
+  assert.ok(!patched.scripts.test.includes('apply-storyforge-cloudflare-ai-v1.js'));
+  assert.ok(patched.scripts.start.includes('apply-storyforge-server-engine-v6.js'));
+  assert.ok(patched.scripts.test.includes('node --test'));
 });
 
 test('installer applies atomically and is idempotent in a repository-shaped fixture', () => {
