@@ -21,15 +21,15 @@ const oldBrainTests = [
   "test('strict POLO mode never falls back to Agnes, even when the UI requests Strong Brain', async () => {});"
 ].join('\n');
 
-test('default planner tests no longer assume automatic POLO selection', () => {
+test('audit installer preserves automatic POLO planning and Agnes recovery tests', () => {
   const patched = patchBrainEngineTests(oldBrainTests);
-  assert.match(patched, new RegExp(MARKER));
-  assert.match(patched, /configured POLO is not used automatically/);
-  assert.match(patched, /POLO is used only when explicitly selected/);
-  assert.doesNotMatch(patched, /POLO failure falls back to the existing Agnes supervisor/);
+  assert.equal(patched, oldBrainTests);
+  assert.match(patched, /POLO is the primary planner when configured/);
+  assert.match(patched, /POLO failure falls back to the existing Agnes supervisor/);
+  assert.match(patched, /strict POLO mode never falls back to Agnes/);
+  assert.doesNotMatch(patched, /configured POLO is not used automatically/);
   assert.equal(patchBrainEngineTests(patched), patched);
 });
-
 test('Studio help explains multi-scene movie assembly', () => {
   const old = '<p>Choose one 4-, 8-, or 12-second clip. Longer multi-clip story assembly is not connected yet.</p>';
   const patched = patchStudioHtml(old);
@@ -194,9 +194,9 @@ test('audit installer is safe to rerun in a repository-shaped fixture', () => {
     }, dependencies: { express: '^4.21.2' } }));
 
     const first = applyAuditRepairV2(root);
-    assert.deepEqual(first.sort(), ['apply-storyforge-brain-engine-v3.js', 'package.json', 'public/studio.html', 'tests/brain-engine-v3.test.js']);
+    assert.deepEqual(first.sort(), ['apply-storyforge-brain-engine-v3.js', 'package.json', 'public/studio.html']);
     assert.deepEqual(applyAuditRepairV2(root), []);
-    assert.match(fs.readFileSync(path.join(root, 'tests', 'brain-engine-v3.test.js'), 'utf8'), /POLO is used only when explicitly selected/);
+    assert.match(fs.readFileSync(path.join(root, 'tests', 'brain-engine-v3.test.js'), 'utf8'), /POLO is the primary planner when configured/);
     assert.match(fs.readFileSync(path.join(root, 'public', 'studio.html'), 'utf8'), /assembles the completed clips/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
