@@ -19,100 +19,21 @@ function replaceExactlyOnce(source, before, after, label) {
 }
 
 function patchBrainEngineTests(source) {
-  if (source.includes(MARKER)) return source;
-
-  const firstStart = "test('POLO is the primary planner when configured and prevents Agnes planning calls'";
-  const secondStart = "test('POLO failure falls back to the existing Agnes supervisor and records why'";
-  const strictStart = "test('strict POLO mode never falls back to Agnes, even when the UI requests Strong Brain'";
-  const firstIndex = source.indexOf(firstStart);
-  const secondIndex = source.indexOf(secondStart);
-  const strictIndex = source.indexOf(strictStart);
-  if (firstIndex < 0 || secondIndex < 0 || strictIndex < 0 || !(firstIndex < secondIndex && secondIndex < strictIndex)) {
-    throw new Error(`${MARKER}: could not locate the two outdated POLO planner tests. No files were changed.`);
+  // POLO is the preferred automatic planner; Agnes remains the planning recovery path.
+  // This audit installer must not rewrite tests to force Agnes-only default routing.
+  const required = [
+    "test('POLO is the primary planner when configured and prevents Agnes planning calls'",
+    "test('POLO failure falls back to the existing Agnes supervisor and records why'",
+    "test('strict POLO mode never falls back to Agnes, even when the UI requests Strong Brain'"
+  ];
+  const missing = required.filter(anchor => !source.includes(anchor));
+  if (missing.length) {
+    throw new Error(`${MARKER}: expected POLO auto-planning and Agnes recovery tests were not found. No files were changed.`);
   }
-  if (source.indexOf(firstStart, firstIndex + firstStart.length) >= 0 ||
-      source.indexOf(secondStart, secondIndex + secondStart.length) >= 0 ||
-      source.indexOf(strictStart, strictIndex + strictStart.length) >= 0) {
-    throw new Error(`${MARKER}: the POLO planner test anchors are ambiguous. No files were changed.`);
+  if (source.includes('configured POLO is not used automatically; Agnes Quick Brain remains the default planner')) {
+    throw new Error(`${MARKER}: stale Agnes-only planner tests were detected. Restore the tracked brain-engine test file before running this installer.`);
   }
-
-  const tests = String.raw`// ${MARKER}: POLO is opt-in; default planning follows the configured Agnes Quick/Strong path.
-async function withPlannerProvider(provider, callback) {
-  const previous = process.env.STORYFORGE_PLANNER_PROVIDER;
-  const previousStrict = process.env.STORYFORGE_POLO_STRICT_MODE;
-  process.env.STORYFORGE_PLANNER_PROVIDER = provider;
-  delete process.env.STORYFORGE_POLO_STRICT_MODE;
-  try {
-    return await callback();
-  } finally {
-    if (previous === undefined) delete process.env.STORYFORGE_PLANNER_PROVIDER;
-    else process.env.STORYFORGE_PLANNER_PROVIDER = previous;
-    if (previousStrict === undefined) delete process.env.STORYFORGE_POLO_STRICT_MODE;
-    else process.env.STORYFORGE_POLO_STRICT_MODE = previousStrict;
-  }
-}
-
-test('configured POLO is not used automatically; Agnes Quick Brain remains the default planner', async () => {
-  let poloCalls = 0;
-  let strongCalls = 0;
-  let quickCalls = 0;
-  const result = await withPlannerProvider('auto', async () => {
-    const engine = makeEngine({
-      poloBrain: {
-        configured: true,
-        run: async () => { poloCalls += 1; throw new Error('POLO should not be selected by default.'); }
-      },
-      callChat: async () => { quickCalls += 1; return JSON.stringify(makePlan(2)); },
-      strongBrain: async () => { strongCalls += 1; return makePlan(2); }
-    });
-    return engine.run({ storyIdea: 'Aarav finds a map.', sceneCount: 2 });
-  });
-
-  assert.equal(poloCalls, 0);
-  assert.equal(strongCalls, 0);
-  assert.equal(quickCalls, 1);
-  assert.equal(result.agentReport.brainEngine.selected, 'quick');
-});
-
-test('POLO is used only when explicitly selected in provider configuration', async () => {
-  let poloCalls = 0;
-  let strongCalls = 0;
-  let quickCalls = 0;
-  const expected = {
-    ...makePlan(2),
-    agentReport: {
-      polo: { provider: 'kira_chunked', planningStrategy: 'one bible plus scene requests' },
-      supervisor: { role: 'POLO Review Council', status: 'approved' }
-    }
-  };
-  const result = await withPlannerProvider('polo', async () => {
-    const engine = makeEngine({
-      poloBrain: {
-        configured: true,
-        run: async input => {
-          poloCalls += 1;
-          assert.equal(input.sceneCount, 2);
-          return expected;
-        }
-      },
-      callChat: async () => { quickCalls += 1; return JSON.stringify(makePlan(2)); },
-      strongBrain: async () => { strongCalls += 1; return makePlan(2); }
-    });
-    return engine.run({ storyIdea: 'Aarav finds a map.', sceneCount: 2 });
-  });
-
-  assert.equal(poloCalls, 1);
-  assert.equal(strongCalls, 0);
-  assert.equal(quickCalls, 0);
-  assert.equal(result.agentReport.brainEngine.selected, 'polo');
-  assert.equal(result.agentReport.brainEngine.authority, 'polo-primary');
-  assert.equal(result.agentReport.mode, 'polo-primary-chunked');
-  assert.equal(result.scenePrompts.length, 2);
-});
-
-`;
-  const afterFirst = source.slice(0, firstIndex) + tests + source.slice(strictIndex);
-  return afterFirst;
+  return source;
 }
 
 function patchStudioHtml(source) {
