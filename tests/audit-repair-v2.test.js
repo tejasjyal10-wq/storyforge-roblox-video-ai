@@ -73,11 +73,11 @@ test('Dual-Brain audit patch preserves Render launcher and test wiring', () => {
     "  return JSON.stringify(pkg, null, 2) + '\\n';",
     '}',
     'function atomicWrite(file, content) {}'
-  ].join('\\n');
+  ].join('\n');
   const patched = patchBrainEngineInstaller(original);
   const run = new Function('source', patched.slice(
     patched.indexOf('function patchPackageJson'),
-    patched.indexOf('\\nfunction atomicWrite')
+    patched.indexOf('\nfunction atomicWrite')
   ) + '; return patchPackageJson(source);');
 
   const input = JSON.stringify({ scripts: {
