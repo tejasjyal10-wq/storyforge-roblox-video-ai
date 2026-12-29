@@ -70,6 +70,12 @@ function patchBrainEngineInstaller(source) {
   function ensureBeforeAnchor(current, anchors, label) {
     const value = String(current || '').trim();
     if (!value) throw new Error('Dual-Brain v3 cannot update missing package.json ' + label + '.');
+    // Render's launcher already runs apply-storyforge-brain-engine-v3.js as
+    // an ordered startup step. Do not force that installer into npm's start
+    // string, because the launcher intentionally replaces the legacy inline chain.
+    if (label === 'scripts.start' && value.includes('node storyforge-render-start.js')) {
+      return value;
+    }
     const anchor = anchors.find(item => value.includes(item));
     if (!anchor) throw new Error('Dual-Brain v3 could not find a safe insertion point in package.json ' + label + '.');
     const commandIndex = value.indexOf(brainCommand);
