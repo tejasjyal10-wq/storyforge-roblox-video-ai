@@ -210,8 +210,7 @@ function createLibraryRouter({ database }) {
       }
 
       const direction = await artDirector.direct({ style, purpose: "Character Library full-body character portrait", brief: buildArtworkPrompt(character, style) });
-      try {
-        const imageUrl = await generateAgnesImage({
+      const imageUrl = await generateAgnesImage({
           baseUrl: process.env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com',
           apiKey: process.env.AGNES_API_KEY,
           imageModel: process.env.AGNES_IMAGE_MODEL || 'agnes-image-2.5-flash',
@@ -234,7 +233,6 @@ function createLibraryRouter({ database }) {
         );
         if (!saved.rowCount) return response.status(404).json({ error: "Character not found." });
         response.json({ character: publicCharacter(saved.rows[0]) });
-      }
     } catch (error) {
       if (error.name === "AbortError") error = Object.assign(new Error("Artwork generation timed out. Please try again."), { status: 504 });
       fail(response, error);
