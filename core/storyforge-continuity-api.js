@@ -353,7 +353,30 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
     if (!prompt) return res.status(400).json({ error: 'Enter a prompt describing the image you want to create.' });
     const aspectRatio = ['1:1', '16:9', '9:16', '4:3', '3:2'].includes(req.body?.aspectRatio) ? req.body.aspectRatio : '1:1';
     const style = cleanText(req.body?.style, 'Cinematic illustration', 120);
-    const fullPrompt = `${prompt}\\n\\nArt direction: ${style}. Create one polished standalone image. Do not add captions, watermarks, logos, borders, or interface elements unless explicitly requested in the prompt.`;
+    const styleDirections = {
+      'Roblox-inspired 3D': [
+        'ROBLOX GAME ART STYLE — this style requirement is mandatory and overrides any conflicting wording in the user prompt.',
+        'Render as a recognizable Roblox game screenshot or Roblox game promotional artwork: unmistakably blocky Roblox avatar characters with simple geometric head, torso, arms and legs; toy-like proportions; smooth simple surfaces; expressive but simplified faces; chunky Roblox accessories; simplified game-world environment.',
+        'Use the visual language of an actual Roblox experience, not a realistic photograph and not a generic high-end 3D render. Keep materials and lighting game-like and stylized, with clean shapes and readable colors.',
+        'Avoid photorealism, realistic human anatomy, realistic skin texture, pores, detailed hair strands, lifelike faces, cinematic CGI, hyperrealistic rendering, ray tracing, realistic product visualization, and non-Roblox humanoid character designs.'
+      ].join(' '),
+      'Anime-inspired': 'Use clearly illustrated anime artwork with drawn linework, stylized features and cel-shaded coloring. Avoid photorealism.',
+      'Photorealistic': 'Create a photorealistic image with natural materials, lighting and realistic detail.',
+      'Digital painting': 'Use a visibly hand-painted digital illustration style with painterly brushwork.',
+      'Watercolour': 'Use traditional watercolor washes, soft pigment edges and paper texture.',
+      'Comic book': 'Use bold comic-book linework, graphic shadows and illustrated color blocking.',
+      'Pixel art': 'Use crisp, deliberate pixel-art shapes and a limited pixel palette.',
+      'Fantasy concept art': 'Use imaginative illustrated fantasy concept art, not a photograph.',
+      'Minimalist graphic design': 'Use a clean, minimal graphic-design composition with simple shapes.'
+    };
+    const direction = styleDirections[style] || 'Use a clearly illustrated, non-photographic visual style.';
+    const fullPrompt = [
+      prompt,
+      '',
+      'MANDATORY ART STYLE: ' + style + '.',
+      direction,
+      'Create one polished standalone image. Do not add captions, watermarks, logos, borders, or interface elements unless explicitly requested in the prompt.'
+    ].join('\\n\\n');
     try {
       const imageUrl = await generateAgnesImage({ baseUrl: base, apiKey, imageModel, prompt: fullPrompt, aspectRatio });
       return res.json({ ok: true, imageUrl, imageModel, aspectRatio });
