@@ -3,12 +3,14 @@
 const express = require("express");
 const crypto = require("crypto");
 const { generateAgnesImage } = require("./storyforge-continuity-api");
+const { createUniversalArtDirector } = require("../agents/universal-art-director");
 
 function createLibraryRouter({ database }) {
   const router = express.Router();
   let schemaPromise = null;
   const artworkRequests = new Map();
   const ARTWORK_COOLDOWN_MS = 20000;
+  const artDirector = createUniversalArtDirector({ baseUrl: process.env.AGNES_BASE_URL || "https://apihub.agnes-ai.com", apiKey: process.env.AGNES_API_KEY, model: process.env.AGNES_ART_DIRECTOR_MODEL || process.env.AGNES_MODEL || "agnes-2.5-flash" });
   const MAX_ARTWORK_BYTES = 15 * 1024 * 1024;
 
   const ready = async () => {
@@ -184,7 +186,14 @@ function createLibraryRouter({ database }) {
       const styleOptions = new Set([
         "Roblox-inspired 3D cinematic",
         "Realistic cinematic character illustration",
-        "Anime-inspired character illustration"
+        "Anime-inspired character illustration",
+        "Photorealistic",
+        "Digital painting",
+        "Watercolour",
+        "Comic book",
+        "Pixel art",
+        "Fantasy concept art",
+        "Minimalist graphic design"
       ]);
       const requestedStyle = clean(request.body?.style, 100);
       const style = styleOptions.has(requestedStyle) ? requestedStyle : "Roblox-inspired 3D cinematic";
@@ -200,14 +209,12 @@ function createLibraryRouter({ database }) {
         for (const [key, timestamp] of artworkRequests) if (now - timestamp > ARTWORK_COOLDOWN_MS * 3) artworkRequests.delete(key);
       }
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 120000);
-      try {
-        const imageUrl = await generateAgnesImage({
+      const direction = await artDirector.direct({ style, purpose: "Character Library full-body character portrait", brief: buildArtworkPrompt(character, style) });
+      const imageUrl = await generateAgnesImage({
           baseUrl: process.env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com',
           apiKey: process.env.AGNES_API_KEY,
           imageModel: process.env.AGNES_IMAGE_MODEL || 'agnes-image-2.5-flash',
-          prompt: buildArtworkPrompt(character, style),
+          prompt: direction.prompt,
           aspectRatio: '1:1'
         });
         const imageResponse = await fetch(imageUrl, { signal: AbortSignal.timeout(60000) });
@@ -226,9 +233,6 @@ function createLibraryRouter({ database }) {
         );
         if (!saved.rowCount) return response.status(404).json({ error: "Character not found." });
         response.json({ character: publicCharacter(saved.rows[0]) });
-      } finally {
-        clearTimeout(timeout);
-      }
     } catch (error) {
       if (error.name === "AbortError") error = Object.assign(new Error("Artwork generation timed out. Please try again."), { status: 504 });
       fail(response, error);
