@@ -206,12 +206,6 @@ function createLibraryRouter({ database }) {
           error.status = 502;
           throw error;
         }
-        const imageBytes = Buffer.from(encoded, "base64");
-        if (!imageBytes.length || imageBytes.length > MAX_ARTWORK_BYTES) {
-          const error = new Error("The generated image was empty or larger than the allowed storage size.");
-          error.status = 502;
-          throw error;
-        }
         const saved = await database.query(
           "UPDATE storyforge_characters SET artwork_data=$2,artwork_mime=$3,updated_at=NOW() WHERE id=$1 RETURNING *",
           [request.params.id, imageBytes, artworkMime]
