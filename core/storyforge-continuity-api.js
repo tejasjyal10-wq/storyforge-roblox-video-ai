@@ -203,8 +203,8 @@ function buildCharacterReferencePrompt(movieBible) {
 
 async function generateAgnesImage({ baseUrl, apiKey, imageModel = 'agnes-image-2.5-flash', prompt, aspectRatio = '1:1' } = {}) {
   const base = String(baseUrl || 'https://apihub.agnes-ai.com').replace(/\/$/, '');
-  const artDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
-  const artDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
+  const universalArtDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
+  const universalArtDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
   if (!apiKey || !String(apiKey).trim()) throw Object.assign(new Error('Agnes Image is not configured. Add AGNES_API_KEY in the StoryForge service environment.'), { status: 503 });
   const response = await fetch(`${base}/v1/images/generations`, {
     method: 'POST',
@@ -232,7 +232,7 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
   const chatResponseFormatState = {};
   const base = String(baseUrl || 'https://apihub.agnes-ai.com').replace(/\/$/, '');
 
-  const artDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
+  const universalArtDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
 
   async function providerRequest(url, body) {
     if (!apiKey || !String(apiKey).trim()) throw new Error('Agnes API is not configured.');
@@ -334,7 +334,7 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
     if (bible.characters.length > MAX_CHARACTERS) return res.status(400).json({ error: `A maximum of ${MAX_CHARACTERS} characters is supported in one reference sheet.` });
     try {
       const basePrompt = buildCharacterReferencePrompt(bible);
-      const direction = await artDirector.direct({ style: bible.visualStyle || 'Cinematic 3D', purpose: 'multi-character visual reference sheet for video continuity', brief: basePrompt });
+      const direction = await universalArtDirector.direct({ style: bible.visualStyle || 'Cinematic 3D', purpose: 'multi-character visual reference sheet for video continuity', brief: basePrompt });
       const prompt = direction.prompt;
       const data = await providerRequest(`${base}/v1/images/generations`, {
         model: imageModel,
@@ -385,7 +385,7 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
       'Create one polished standalone image. Do not add captions, watermarks, logos, borders, or interface elements unless explicitly requested in the prompt.'
     ].join('\n\n');
     try {
-      const artDirection = await artDirector.direct({ style, purpose: 'standalone Image Studio generation', brief: basePrompt });
+      const artDirection = await universalArtDirector.direct({ style, purpose: 'standalone Image Studio generation', brief: basePrompt });
       const imageUrl = await generateAgnesImage({ baseUrl: base, apiKey, imageModel, prompt: artDirection.prompt, aspectRatio });
       return res.json({ ok: true, imageUrl, imageModel, aspectRatio, artDirector: artDirection.model });
     } catch (error) {
