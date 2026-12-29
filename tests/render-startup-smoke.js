@@ -31,7 +31,7 @@ function finish(error) {
 function capture(chunk) {
   const text = chunk.toString();
   output += text;
-  if (!startupSeen && text.includes('StoryForge running on port ' + port)) {
+  if (!startupSeen && output.includes('StoryForge running on port ' + port)) {
     startupSeen = true;
     if (!stopping) {
       stopping = true;
