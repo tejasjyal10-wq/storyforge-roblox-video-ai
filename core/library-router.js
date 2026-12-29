@@ -74,20 +74,34 @@ function createLibraryRouter({ database }) {
 
   function buildArtworkPrompt(character, style) {
     const tags = Array.isArray(character.tags) ? character.tags.join(", ") : "";
+    const robloxStyle = style === "Roblox-inspired 3D cinematic";
+    const animeStyle = style === "Anime-inspired character illustration";
+    const artDirection = robloxStyle
+      ? [
+          "MANDATORY ROBLOX AVATAR ART DIRECTION: The result must be unmistakably a Roblox game avatar, not a realistic human and not a generic 3D character render.",
+          "Use classic Roblox-inspired blocky construction: a simple block-shaped head, rectangular torso, clearly geometric arms and legs, squared-off hands and feet, and toy-like game-avatar proportions. Keep the body visibly assembled from simple geometric parts.",
+          "Use a simplified Roblox-style face, smooth toy-plastic materials, clean colour blocks, simplified hair and chunky accessories. Clothing must read as Roblox avatar clothing fitted to the blocky body.",
+          "Keep the character full-body and centered, with the entire silhouette visible. Use a simple neutral studio background and soft game-like lighting.",
+          "Do not use realistic human anatomy, realistic skin, pores, lifelike facial detail, individual hair strands, realistic fabric simulation, cinematic photorealism, hyperrealistic CGI, or a fashion/product-render look.",
+          "If the character description conflicts with Roblox proportions, preserve the described identity, outfit and colours but always preserve the blocky Roblox avatar body."
+        ].join(" ")
+      : animeStyle
+        ? "Use clearly illustrated anime character artwork, stylized proportions, drawn linework and cel-shaded colour. Avoid photorealism."
+        : "Use a polished realistic cinematic character illustration with coherent anatomy and detailed materials.";
     return [
       "Create one original fictional character reference illustration for a story-production library.",
-      `Character name: ${clean(character.name, 100) || "Unnamed character"}.`,
-      `Role in the story: ${clean(character.role, 200) || "Not specified"}.`,
-      `Appearance instructions (follow these closely): ${clean(character.appearance, 1800) || "Use the description to create a distinctive, coherent design."}.`,
-      `Story description: ${clean(character.description, 1200) || "Not specified"}.`,
-      `Personality cues for expression and posture: ${clean(character.personality, 800) || "Confident, natural expression"}.`,
-      `Character tags: ${clean(tags, 300) || "Original character"}.`,
-      `Art direction: ${style}.`,
+      "Character name: " + (clean(character.name, 100) || "Unnamed character") + ".",
+      "Role in the story: " + (clean(character.role, 200) || "Not specified") + ".",
+      "Appearance instructions (follow these closely): " + (clean(character.appearance, 1800) || "Use the description to create a distinctive, coherent design.") + ".",
+      "Story description: " + (clean(character.description, 1200) || "Not specified") + ".",
+      "Personality cues for expression and posture: " + (clean(character.personality, 800) || "Confident, natural expression") + ".",
+      "Character tags: " + (clean(tags, 300) || "Original character") + ".",
+      "Selected style: " + style + ".",
+      artDirection,
       "Show exactly one character, full body, centered, facing mostly toward the viewer in a relaxed neutral standing pose.",
-      "Keep face, hair, skin tone, clothing, proportions and distinctive features clear and internally consistent.",
-      "Use a clean, simple studio background with soft cinematic lighting; make the character the clear focus.",
+      "Keep the character's identity, hairstyle, skin tone, clothing design and clothing colours consistent with the supplied description.",
       "No captions, lettering, watermarks, logos, borders, extra people, character sheets, or UI elements."
-    ].join("\n");
+    ].join("\n\n");
   }
 
   router.get("/status", async (_request, response) => {
