@@ -65,6 +65,13 @@ test('installer fails closed if current planning resilience is absent', () => {
   assert.throws(() => patchApi("const { MasterProductionSupervisor } = require('../agents/master-production-supervisor');"), /persisted story-planning repair/);
 });
 
+test('package scripts preserve the Render startup launcher', () => {
+  const pkg = JSON.stringify({ scripts: { start: 'node storyforge-render-start.js', test: 'node --test' } });
+  const patched = JSON.parse(patchPackageJson(pkg));
+  assert.equal(patched.scripts.start, 'node storyforge-render-start.js');
+  assert.equal(patched.scripts.test, 'node apply-storyforge-brain-engine-v3.js && node --test');
+});
+
 test('package scripts install v3 before starting or running tests', () => {
   const pkg = JSON.stringify({ scripts: { start: 'node server.js', test: 'node --test' }, dependencies: { express: '^4.21.2' } });
   const patched = JSON.parse(patchPackageJson(pkg));

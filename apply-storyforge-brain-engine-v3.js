@@ -87,7 +87,12 @@ function patchApi(source) {
 function patchPackageJson(source) {
   const pkg = JSON.parse(source);
   pkg.scripts = pkg.scripts || {};
-  pkg.scripts.start = 'node apply-storyforge-brain-engine-v3.js && node server.js';
+  // Render's launcher owns the ordered startup pipeline. Preserve it rather than
+  // replacing it with this installer's legacy inline server command.
+  const renderLauncherOwnsStartup = String(pkg.scripts.start || '').includes('node storyforge-render-start.js');
+  if (!renderLauncherOwnsStartup) {
+    pkg.scripts.start = 'node apply-storyforge-brain-engine-v3.js && node server.js';
+  }
   pkg.scripts.test = 'node apply-storyforge-brain-engine-v3.js && node --test';
   return `${JSON.stringify(pkg, null, 2)}\n`;
 }
