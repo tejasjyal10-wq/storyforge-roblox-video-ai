@@ -8,7 +8,7 @@ The multi-agent production workflow remains in place:
 5. Production submits video clips through the existing bounded worker pool and persists job state.
 
 Current AI provider configuration:
-- Story planning, scene-agent prompts, and supervisor reviews use Cloudflare Workers AI with `@cf/google/gemma-4-26b-a4b-it` by default.
+- Story planning, scene-agent prompts, and supervisor reviews use Agnes Image API with `@cf/google/gemma-4-26b-a4b-it` by default.
 - Character Library portraits and shared story reference sheets use Cloudflare Workers AI with `@cf/black-forest-labs/flux-1-schnell` by default.
 - Generated video clips continue to use the existing Agnes video provider and `AGNES_VIDEO_MODEL` setting. This integration does not replace or make video generation free.
 

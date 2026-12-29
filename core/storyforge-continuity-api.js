@@ -199,6 +199,30 @@ function buildCharacterReferencePrompt(movieBible) {
   ].join('\n\n');
 }
 
+
+async function generateAgnesImage({ baseUrl, apiKey, imageModel = 'agnes-image-2.5-flash', prompt, aspectRatio = '1:1' } = {}) {
+  const base = String(baseUrl || 'https://apihub.agnes-ai.com').replace(/\/$/, '');
+  if (!apiKey || !String(apiKey).trim()) throw Object.assign(new Error('Agnes Image is not configured. Add AGNES_API_KEY in the StoryForge service environment.'), { status: 503 });
+  const response = await fetch(`${base}/v1/images/generations`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: imageModel, prompt: String(prompt || '').trim(), size: '2K', extra_body: { ratio: aspectRatio, response_format: 'url' } }),
+    signal: AbortSignal.timeout(120000)
+  });
+  const raw = await response.text();
+  let data;
+  try { data = JSON.parse(raw); } catch { data = { raw }; }
+  if (!response.ok) {
+    const message = data?.error?.message || data?.message || data?.error || raw.slice(0, 500);
+    throw Object.assign(new Error(`Agnes Image ${response.status}: ${message}`), { status: response.status });
+  }
+  const imageUrl = data?.data?.[0]?.url || data?.images?.[0]?.url || data?.url;
+  let parsed;
+  try { parsed = new URL(String(imageUrl)); } catch { parsed = null; }
+  if (!parsed || !['https:', 'http:'].includes(parsed.protocol)) throw Object.assign(new Error('Agnes Image did not return a usable HTTP(S) image URL.'), { status: 502 });
+  return parsed.href;
+}
+
 function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agnes-2.5-flash', imageModel = 'agnes-image-2.5-flash' } = {}) {
   if (!express || typeof express.Router !== 'function') throw new TypeError('Express is required to create the continuity router.');
   const router = express.Router();
@@ -324,6 +348,21 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
     }
   });
 
+  router.post('/generate', async (req, res) => {
+    const prompt = cleanText(req.body?.prompt, '', 5000);
+    if (!prompt) return res.status(400).json({ error: 'Enter a prompt describing the image you want to create.' });
+    const aspectRatio = ['1:1', '16:9', '9:16', '4:3', '3:2'].includes(req.body?.aspectRatio) ? req.body.aspectRatio : '1:1';
+    const style = cleanText(req.body?.style, 'Cinematic illustration', 120);
+    const fullPrompt = `${prompt}\\n\\nArt direction: ${style}. Create one polished standalone image. Do not add captions, watermarks, logos, borders, or interface elements unless explicitly requested in the prompt.`;
+    try {
+      const imageUrl = await generateAgnesImage({ baseUrl: base, apiKey, imageModel, prompt: fullPrompt, aspectRatio });
+      return res.json({ ok: true, imageUrl, imageModel, aspectRatio });
+    } catch (error) {
+      console.error('[StoryForge Image Studio] Generation failed:', error.message);
+      return res.status(error.status === 429 ? 429 : error.status === 503 ? 503 : 502).json({ error: `Image generation failed: ${error.message}` });
+    }
+  });
+
   return router;
 }
 
@@ -336,5 +375,6 @@ module.exports = {
   requestChatCompletion,
   normalizePlan,
   buildCharacterReferencePrompt,
+  generateAgnesImage,
   createContinuityRouter
 };
