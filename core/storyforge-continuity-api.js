@@ -283,21 +283,6 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
   });
 
 
-  router.post('/generate', async (req, res) => {
-    const prompt = cleanText(req.body?.prompt, '', 5000);
-    if (!prompt) return res.status(400).json({ error: 'Enter a prompt describing the image you want to create.' });
-    const aspectRatio = ['1:1', '16:9', '9:16', '4:3', '3:2'].includes(req.body?.aspectRatio) ? req.body.aspectRatio : '1:1';
-    const style = cleanText(req.body?.style, 'Cinematic illustration', 120);
-    const fullPrompt = `${prompt}\\n\\nArt direction: ${style}. Create one polished standalone image. Do not add captions, watermarks, logos, borders, or interface elements unless explicitly requested in the prompt.`;
-    try {
-      const imageUrl = await generateAgnesImage({ baseUrl: base, apiKey, imageModel, prompt: fullPrompt, aspectRatio });
-      return res.json({ ok: true, imageUrl, imageModel, aspectRatio });
-    } catch (error) {
-      console.error('[StoryForge Image Studio] Generation failed:', error.message);
-      return res.status(error.status === 429 ? 429 : error.status === 503 ? 503 : 502).json({ error: `Image generation failed: ${error.message}` });
-    }
-  });
-
   router.post('/plan', async (req, res) => {
     const storyIdea = cleanText(req.body?.storyIdea, '', 12000);
     if (!storyIdea) return res.status(400).json({ error: 'Please provide a story idea before planning scenes.' });
@@ -361,6 +346,21 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
     } catch (error) {
       console.error('[StoryForge continuity] Character reference generation failed:', error.message);
       return res.status(502).json({ error: `Character reference generation failed: ${error.message}` });
+    }
+  });
+
+  router.post('/generate', async (req, res) => {
+    const prompt = cleanText(req.body?.prompt, '', 5000);
+    if (!prompt) return res.status(400).json({ error: 'Enter a prompt describing the image you want to create.' });
+    const aspectRatio = ['1:1', '16:9', '9:16', '4:3', '3:2'].includes(req.body?.aspectRatio) ? req.body.aspectRatio : '1:1';
+    const style = cleanText(req.body?.style, 'Cinematic illustration', 120);
+    const fullPrompt = `${prompt}\\n\\nArt direction: ${style}. Create one polished standalone image. Do not add captions, watermarks, logos, borders, or interface elements unless explicitly requested in the prompt.`;
+    try {
+      const imageUrl = await generateAgnesImage({ baseUrl: base, apiKey, imageModel, prompt: fullPrompt, aspectRatio });
+      return res.json({ ok: true, imageUrl, imageModel, aspectRatio });
+    } catch (error) {
+      console.error('[StoryForge Image Studio] Generation failed:', error.message);
+      return res.status(error.status === 429 ? 429 : error.status === 503 ? 503 : 502).json({ error: `Image generation failed: ${error.message}` });
     }
   });
 
