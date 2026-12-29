@@ -232,6 +232,8 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
   const chatResponseFormatState = {};
   const base = String(baseUrl || 'https://apihub.agnes-ai.com').replace(/\/$/, '');
 
+  const artDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
+
   async function providerRequest(url, body) {
     if (!apiKey || !String(apiKey).trim()) throw new Error('Agnes API is not configured.');
     const response = await fetch(url, {
