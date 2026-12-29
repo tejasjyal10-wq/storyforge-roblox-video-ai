@@ -148,5 +148,5 @@ test('package patch preserves Render launcher and still wires MP4 installer into
   const patched = JSON.parse(patchPackageJson(input));
   assert.equal(patched.scripts.start, 'node storyforge-render-start.js');
   assert.match(patched.scripts.test, /node apply-storyforge-unlimited-mp4-v1\.js/);
-  assert.equal(patchPackageJson(JSON.stringify(patched)), JSON.stringify(patched, null, 2) + '\\n');
+  assert.equal(patchPackageJson(JSON.stringify(patched)), JSON.stringify(patched, null, 2) + '\n');
 });
