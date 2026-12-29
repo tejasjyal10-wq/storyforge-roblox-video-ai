@@ -136,3 +136,17 @@ test('package patch pins FFmpeg and inserts the installer after Server Engine v6
   assert.match(patched.scripts.test, /node apply-storyforge-unlimited-mp4-v1\.js/);
   assert.equal(patchPackageJson(JSON.stringify(patched)), JSON.stringify(patched, null, 2) + '\n');
 });
+
+test('package patch preserves Render launcher and still wires MP4 installer into tests', () => {
+  const input = JSON.stringify({
+    scripts: {
+      start: 'node storyforge-render-start.js',
+      test: 'node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node --test && node apply-storyforge-server-engine-v6.js'
+    },
+    dependencies: { express: '^4.21.2', pg: '^8.23.1' }
+  });
+  const patched = JSON.parse(patchPackageJson(input));
+  assert.equal(patched.scripts.start, 'node storyforge-render-start.js');
+  assert.match(patched.scripts.test, /node apply-storyforge-unlimited-mp4-v1\.js/);
+  assert.equal(patchPackageJson(JSON.stringify(patched)), JSON.stringify(patched, null, 2) + '\n');
+});

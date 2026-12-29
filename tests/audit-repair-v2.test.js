@@ -63,6 +63,35 @@ test('Dual-Brain installer preserves existing V6 and MP4 startup/test commands',
   assert.match(result.scripts.test, /node --test && node apply-storyforge-server-engine-v6\.js && node apply-storyforge-unlimited-mp4-v1\.js/);
 });
 
+test('Dual-Brain audit patch preserves Render launcher and test wiring', () => {
+  const original = [
+    'function patchPackageJson(source) {',
+    '  const pkg = JSON.parse(source);',
+    '  pkg.scripts = pkg.scripts || {};',
+    "  pkg.scripts.start = 'node apply-storyforge-brain-engine-v3.js && node server.js';",
+    "  pkg.scripts.test = 'node apply-storyforge-brain-engine-v3.js && node --test';",
+    "  return JSON.stringify(pkg, null, 2) + '\\n';",
+    '}',
+    'function atomicWrite(file, content) {}'
+  ].join('\n');
+  const patched = patchBrainEngineInstaller(original);
+  const run = new Function('source', patched.slice(
+    patched.indexOf('function patchPackageJson'),
+    patched.indexOf('\nfunction atomicWrite')
+  ) + '; return patchPackageJson(source);');
+
+  const input = JSON.stringify({ scripts: {
+    start: 'node storyforge-render-start.js',
+    test: 'node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node --test'
+  } });
+  const result = JSON.parse(run(input));
+  assert.equal(result.scripts.start, 'node storyforge-render-start.js');
+  assert.equal(
+    result.scripts.test,
+    'node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node --test'
+  );
+});
+
 test('package wiring runs the audit installer and MP4 installer in safe startup order', () => {
   const input = JSON.stringify({
     scripts: {
@@ -75,7 +104,7 @@ test('package wiring runs the audit installer and MP4 installer in safe startup 
   });
   const result = JSON.parse(patchPackageJson(input));
   assert.equal(result.dependencies['ffmpeg-static'], '5.3.0');
-  assert.ok(result.scripts.prestart.includes('apply-storyforge-audit-repair-v2.js'));
+  assert.equal(result.scripts.prestart, undefined, 'Render startup must not create an npm prestart lifecycle');
   assert.ok(result.scripts.pretest.includes('apply-storyforge-audit-repair-v2.js'));
   assert.match(result.scripts.start, /server-engine-v6\.js && node apply-storyforge-unlimited-mp4-v1\.js && node server\.js/);
   assert.ok(result.scripts.test.endsWith('node apply-storyforge-unlimited-mp4-v1.js'));

@@ -143,7 +143,13 @@ test('reference API route returns only a valid HTTP(S) image URL', async () => {
   const routes = new Map();
   const fakeExpress = { Router: () => ({ post: (name, handler) => routes.set(name, handler) }) };
   const originalFetch = global.fetch;
-  global.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: [{ url: 'https://images.example.test/cast-sheet.png' }] }) });
+  global.fetch = async (url, options) => {
+    const request = JSON.parse(options.body);
+    if (String(url).endsWith('/v1/chat/completions')) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: request.messages[1].content } }] }) };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify({ data: [{ url: 'https://images.example.test/cast-sheet.png' }] }) };
+  };
   try {
     createContinuityRouter({ express: fakeExpress, baseUrl: 'https://provider.example', apiKey: 'test-key' });
     const res = { status(code) { this.statusCode = code; return this; }, json(data) { this.body = data; return this; } };

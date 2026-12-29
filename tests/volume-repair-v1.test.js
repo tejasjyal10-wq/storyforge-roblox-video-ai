@@ -75,7 +75,7 @@ test('package lifecycle runs the patch before Render start and before tests', ()
     }
   };
   const patched = JSON.parse(patchPackageJson(JSON.stringify(pkg)));
-  assert.match(patched.scripts.prestart, /apply-storyforge-volume-repair-v1\.js/);
+  assert.equal(patched.scripts.prestart, pkg.scripts.prestart, 'volume repair must not rewrite npm prestart');
   assert.match(patched.scripts.pretest, /apply-storyforge-volume-repair-v1\.js/);
   assert.ok(!patched.scripts.start.includes('apply-storyforge-cloudflare-ai-v1.js'));
   assert.ok(!patched.scripts.test.includes('apply-storyforge-cloudflare-ai-v1.js'));

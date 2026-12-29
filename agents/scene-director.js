@@ -21,12 +21,18 @@ function chooseShotTypes(scene, index, seconds, previousScene) {
 
   const previousTypes = Array.isArray(previousScene?.shotTypes) ? previousScene.shotTypes : [];
   const unique = [];
-  for (const shot of candidates) {
+  // Rotate the scene-specific candidate order by scene position so that
+  // consecutive scenes do not reuse an identical camera package.
+  const rotation = Math.abs(Number(index) || 0) % Math.max(1, candidates.length);
+  const orderedCandidates = rotation
+    ? candidates.slice(rotation).concat(candidates.slice(0, rotation))
+    : candidates;
+  for (const shot of orderedCandidates) {
     if (!unique.includes(shot) && (!previousTypes.includes(shot) || unique.length >= 2)) unique.push(shot);
   }
-  const rotation = Math.abs(Number(index) || 0) % SHOT_TYPES.length;
+  const fallbackRotation = Math.abs(Number(index) || 0) % SHOT_TYPES.length;
   for (let offset = 0; unique.length < count; offset += 1) {
-    const shot = SHOT_TYPES[(rotation + offset) % SHOT_TYPES.length];
+    const shot = SHOT_TYPES[(fallbackRotation + offset) % SHOT_TYPES.length];
     if (!unique.includes(shot)) unique.push(shot);
   }
   return unique.slice(0, count);

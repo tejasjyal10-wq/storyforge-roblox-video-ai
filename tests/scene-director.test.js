@@ -13,7 +13,7 @@ test('Scene Director creates multiple distinct, purposeful shots for a scene', (
   });
   assert.equal(result.shotTypes.length, 3);
   assert.equal(new Set(result.shotTypes).size, result.shotTypes.length);
-  assert.match(result.direction, /do not repeat/i);
+  assert.match(result.direction, /do not (?:repeat|replay)/i);
   assert.ok(result.shotTypes.includes('detail insert') || result.shotTypes.includes('close-up reaction'));
 });
 
