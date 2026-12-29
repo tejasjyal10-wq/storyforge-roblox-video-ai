@@ -102,10 +102,14 @@ function patchPackageJson(source) {
     pkg.scripts[key] = removeRetiredCloudflareInstaller(pkg.scripts[key]);
   }
   const installer = 'node apply-storyforge-volume-repair-v1.js';
-  for (const key of ['prestart', 'pretest']) {
-    const current = String(pkg.scripts[key] || '');
-    if (!current) throw new Error(`${MARKER}: package.json is missing scripts.${key}; no files were changed.`);
-    if (!current.includes(installer)) pkg.scripts[key] = `${current} && ${installer}`;
+  // The Render launcher runs this installer directly. Never require or recreate
+  // npm's prestart lifecycle, which would cause duplicate startup execution.
+  const testScript = String(pkg.scripts.pretest || '');
+  if (!testScript) {
+    throw new Error(`${MARKER}: package.json is missing scripts.pretest; no files were changed.`);
+  }
+  if (!testScript.includes(installer)) {
+    pkg.scripts.pretest = `${testScript} && ${installer}`;
   }
   return `${JSON.stringify(pkg, null, 2)}\n`;
 }
