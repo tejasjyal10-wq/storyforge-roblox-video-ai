@@ -126,6 +126,7 @@ function buildSceneAgentMessages({ storyIdea, plan, scene, index, seconds, audio
     previousScene: previous,
     nextScene: next,
     assignedScene: scene,
+    sceneDirectorShotPlan: sceneDirection,
     requestedDurationSeconds: seconds,
     audioDirection: audio || {},
     continuityLock: continuityLock !== false,
