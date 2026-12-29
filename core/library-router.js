@@ -2,6 +2,7 @@
 
 const express = require("express");
 const crypto = require("crypto");
+const { generateAgnesImage } = require("./storyforge-continuity-api");
 
 function createLibraryRouter({ database }) {
   const router = express.Router();
@@ -158,11 +159,6 @@ function createLibraryRouter({ database }) {
   router.post("/characters/:id/artwork", async (request, response) => {
     try {
       await ready();
-      const apiKey = process.env.OPENAI_API_KEY;
-      if (!apiKey) {
-        return response.status(503).json({ error: "Artwork generation is not configured. Add OPENAI_API_KEY in your Replit Secrets, then restart StoryForge." });
-      }
-
       const characterResult = await database.query(
         "SELECT id,name,role,description,appearance,personality,tags FROM storyforge_characters WHERE id=$1",
         [request.params.id]
@@ -193,28 +189,20 @@ function createLibraryRouter({ database }) {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 120000);
       try {
-        const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {
-          method: "POST",
-          signal: controller.signal,
-          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: process.env.STORYFORGE_IMAGE_MODEL || "gpt-image-2.6-flare",
-            prompt: buildArtworkPrompt(character, style),
-            n: 1,
-            size: "1024x1024",
-            output_format: "png"
-          })
+        const imageUrl = await generateAgnesImage({
+          baseUrl: process.env.AGNES_BASE_URL || 'https://apihub.agnes-ai.com',
+          apiKey: process.env.AGNES_API_KEY,
+          imageModel: process.env.AGNES_IMAGE_MODEL || 'agnes-image-2.5-flash',
+          prompt: buildArtworkPrompt(character, style),
+          aspectRatio: '1:1'
         });
-        const payload = await imageResponse.json().catch(() => ({}));
-        if (!imageResponse.ok) {
-          const providerMessage = payload?.error?.message || `Image provider returned HTTP ${imageResponse.status}.`;
-          const error = new Error(providerMessage);
-          error.status = imageResponse.status === 429 ? 429 : 502;
-          throw error;
-        }
-        const encoded = payload?.data?.[0]?.b64_json;
-        if (typeof encoded !== "string" || !encoded.length) {
-          const error = new Error("The image provider returned no artwork. Please try again.");
+        const imageResponse = await fetch(imageUrl, { signal: AbortSignal.timeout(60000) });
+        if (!imageResponse.ok) throw Object.assign(new Error(`Agnes artwork download returned HTTP ${imageResponse.status}.`), { status: 502 });
+        const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
+        const contentType = String(imageResponse.headers.get('content-type') || 'image/png').split(';')[0];
+        const artworkMime = /^image\\/(png|jpeg|webp)$/i.test(contentType) ? contentType : 'image/png';
+        if (!imageBytes.length || imageBytes.length > MAX_ARTWORK_BYTES) {
+          const error = new Error("The generated image was empty or larger than the allowed storage size.");
           error.status = 502;
           throw error;
         }
@@ -225,8 +213,8 @@ function createLibraryRouter({ database }) {
           throw error;
         }
         const saved = await database.query(
-          "UPDATE storyforge_characters SET artwork_data=$2,artwork_mime='image/png',updated_at=NOW() WHERE id=$1 RETURNING *",
-          [request.params.id, imageBytes]
+          "UPDATE storyforge_characters SET artwork_data=$2,artwork_mime=$3,updated_at=NOW() WHERE id=$1 RETURNING *",
+          [request.params.id, imageBytes, artworkMime]
         );
         if (!saved.rowCount) return response.status(404).json({ error: "Character not found." });
         response.json({ character: publicCharacter(saved.rows[0]) });
