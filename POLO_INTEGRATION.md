@@ -33,7 +33,7 @@ Optional routing:
 - `STORYFORGE_PLANNER_PROVIDER=agnes` to bypass POLO and use the existing Agnes planner.
 - `STORYFORGE_PLANNER_PROVIDER=polo` to require POLO strictly. In this mode, a POLO failure is returned to the user rather than falling back to Agnes.
 
-Keep `AGNES_API_KEY` configured in StoryForge for video generation and the Agnes planning recovery path. The existing Character Library artwork route uses `OPENAI_API_KEY`; the shared story-reference route continues using the existing Agnes image integration. Neither route requires Cloudflare Workers AI.
+Keep `AGNES_API_KEY` configured in StoryForge for video generation and the Agnes planning recovery path. Character Library artwork, standalone Image Studio, and shared story-reference images use the existing Agnes Image integration (`AGNES_API_KEY`, with `AGNES_IMAGE_MODEL` optional). Video generation remains on the separate Agnes video endpoint. No OpenAI or Cloudflare image credential is required.
 
 ## Verification
 
