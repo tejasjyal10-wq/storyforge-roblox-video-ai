@@ -204,7 +204,7 @@ function buildCharacterReferencePrompt(movieBible) {
 async function generateAgnesImage({ baseUrl, apiKey, imageModel = 'agnes-image-2.5-flash', prompt, aspectRatio = '1:1' } = {}) {
   const base = String(baseUrl || 'https://apihub.agnes-ai.com').replace(/\/$/, '');
   const universalArtDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
-  const universalArtDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
+
   if (!apiKey || !String(apiKey).trim()) throw Object.assign(new Error('Agnes Image is not configured. Add AGNES_API_KEY in the StoryForge service environment.'), { status: 503 });
   const response = await fetch(`${base}/v1/images/generations`, {
     method: 'POST',
