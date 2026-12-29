@@ -3,6 +3,8 @@
 const STYLE_GUIDES = {
   "Roblox-inspired 3D cinematic": "Unmistakable Roblox game-avatar artwork. Classic blocky avatar construction: block-shaped head, rectangular torso, geometric arms and legs, squared hands and feet, toy-like proportions, simplified face, smooth plastic-like surfaces and chunky accessories. Never photorealistic, never realistic human anatomy.",
   "Roblox-inspired 3D": "Unmistakable Roblox game artwork with blocky avatars, geometric body parts, simplified faces, toy-like proportions and a simplified game world. Never photorealistic.",
+  "Roblox Cinematic": "Roblox game-cinematic artwork with unmistakably blocky Roblox avatars, geometric body parts, toy-like proportions and stylized game-world environments. Do not render realistic humans.",
+  "Cinematic 3D": "Stylized cinematic 3D animation with designed character proportions, coherent materials, expressive lighting and a unified animated-film aesthetic.",
   "Realistic cinematic character illustration": "Polished realistic cinematic character illustration with coherent anatomy, natural materials, believable lighting and detailed but tasteful textures.",
   "Anime-inspired character illustration": "Clearly illustrated anime character artwork, intentional anime proportions, expressive drawn features, clean linework and cel-shaded colour. Not photorealistic.",
   "Anime-inspired": "Clearly illustrated anime artwork with drawn linework, stylized features and cel-shaded colouring. Not photorealistic.",
