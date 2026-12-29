@@ -1,6 +1,7 @@
 'use strict';
 
 const { MasterProductionSupervisor } = require('../agents/master-production-supervisor');
+const { createUniversalArtDirector } = require('../agents/universal-art-director');
 
 const MAX_STORY_SCENES = 10;
 const MAX_CHARACTERS = 8;
@@ -202,6 +203,8 @@ function buildCharacterReferencePrompt(movieBible) {
 
 async function generateAgnesImage({ baseUrl, apiKey, imageModel = 'agnes-image-2.5-flash', prompt, aspectRatio = '1:1' } = {}) {
   const base = String(baseUrl || 'https://apihub.agnes-ai.com').replace(/\/$/, '');
+  const universalArtDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
+
   if (!apiKey || !String(apiKey).trim()) throw Object.assign(new Error('Agnes Image is not configured. Add AGNES_API_KEY in the StoryForge service environment.'), { status: 503 });
   const response = await fetch(`${base}/v1/images/generations`, {
     method: 'POST',
@@ -228,6 +231,8 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
   const router = express.Router();
   const chatResponseFormatState = {};
   const base = String(baseUrl || 'https://apihub.agnes-ai.com').replace(/\/$/, '');
+
+  const universalArtDirector = createUniversalArtDirector({ baseUrl: base, apiKey, model: process.env.AGNES_ART_DIRECTOR_MODEL || plannerModel });
 
   async function providerRequest(url, body) {
     if (!apiKey || !String(apiKey).trim()) throw new Error('Agnes API is not configured.');
@@ -328,7 +333,9 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
     }
     if (bible.characters.length > MAX_CHARACTERS) return res.status(400).json({ error: `A maximum of ${MAX_CHARACTERS} characters is supported in one reference sheet.` });
     try {
-      const prompt = buildCharacterReferencePrompt(bible);
+      const basePrompt = buildCharacterReferencePrompt(bible);
+      const direction = await universalArtDirector.direct({ style: bible.visualStyle || 'Cinematic 3D', purpose: 'multi-character visual reference sheet for video continuity', brief: basePrompt });
+      const prompt = direction.prompt;
       const data = await providerRequest(`${base}/v1/images/generations`, {
         model: imageModel,
         prompt,
@@ -341,7 +348,7 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
       if (!parsedUrl || !['https:', 'http:'].includes(parsedUrl.protocol)) {
         throw new Error('Agnes did not return a usable HTTP(S) character-reference image URL.');
       }
-      return res.json({ ok: true, imageUrl: parsedUrl.href, imageModel });
+      return res.json({ ok: true, imageUrl: parsedUrl.href, imageModel, artDirector: direction.model });
     } catch (error) {
       console.error('[StoryForge continuity] Character reference generation failed:', error.message);
       return res.status(502).json({ error: `Character reference generation failed: ${error.message}` });
@@ -370,16 +377,17 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
       'Minimalist graphic design': 'Use a clean, minimal graphic-design composition with simple shapes.'
     };
     const direction = styleDirections[style] || 'Use a clearly illustrated, non-photographic visual style.';
-    const fullPrompt = [
+    const basePrompt = [
       prompt,
       '',
       'MANDATORY ART STYLE: ' + style + '.',
       direction,
       'Create one polished standalone image. Do not add captions, watermarks, logos, borders, or interface elements unless explicitly requested in the prompt.'
-    ].join('\\n\\n');
+    ].join('\n\n');
     try {
-      const imageUrl = await generateAgnesImage({ baseUrl: base, apiKey, imageModel, prompt: fullPrompt, aspectRatio });
-      return res.json({ ok: true, imageUrl, imageModel, aspectRatio });
+      const artDirection = await universalArtDirector.direct({ style, purpose: 'standalone Image Studio generation', brief: basePrompt });
+      const imageUrl = await generateAgnesImage({ baseUrl: base, apiKey, imageModel, prompt: artDirection.prompt, aspectRatio });
+      return res.json({ ok: true, imageUrl, imageModel, aspectRatio, artDirector: artDirection.model });
     } catch (error) {
       console.error('[StoryForge Image Studio] Generation failed:', error.message);
       return res.status(error.status === 429 ? 429 : error.status === 503 ? 503 : 502).json({ error: `Image generation failed: ${error.message}` });

@@ -1,5 +1,7 @@
 'use strict';
 
+const { buildSceneDirection } = require('./scene-director');
+
 const MAX_SCENE_PROMPT_CHARS = 4500;
 const MAX_REVIEW_PASSES = 2;
 
@@ -95,7 +97,8 @@ function buildContinuityGuard(plan, sceneIndex, options = {}) {
   return lines.join('\n');
 }
 
-function buildSceneAgentMessages({ storyIdea, plan, scene, index, seconds, audio, continuityLock }) {
+function buildSceneAgentMessages({ storyIdea, plan, scene, index, seconds, audio, continuityLock, previousScene }) {
+  const sceneDirection = buildSceneDirection({ scene, index, seconds, visualStyle: plan.movieBible.visualStyle, previousScene });
   const outline = plan.scenes.map(item => ({
     number: item.number,
     title: item.title,
@@ -111,6 +114,7 @@ function buildSceneAgentMessages({ storyIdea, plan, scene, index, seconds, audio
     'Return ONLY valid JSON with this exact shape: {"scenePrompt":"complete video-generation prompt"}.',
     'You are not the story architect and you cannot change the movie bible, character IDs, cast, visual style, timeline, or events from the outline.',
     'Write one visually specific, action-driven video prompt for the assigned scene. Include clear character actions, environment behavior, camera movement, shot progression, emotion, and an ending that connects to the next scene.',
+    'Follow the supplied Scene Director shot plan. Each shot must add new information; do not repeat the same scene or action from three or four nearly identical views.',
     'Use the shared movie bible as the single source of truth. Do not add unplanned people, costumes, props, locations, powers, or plot events.',
     'Avoid static characters merely standing still. Give the characters purposeful movement and the environment meaningful motion.',
     'Use the requested clip duration and visual style. Do not add text, subtitles, logos, or watermarks.'
@@ -122,12 +126,13 @@ function buildSceneAgentMessages({ storyIdea, plan, scene, index, seconds, audio
     previousScene: previous,
     nextScene: next,
     assignedScene: scene,
+    sceneDirectorShotPlan: sceneDirection,
     requestedDurationSeconds: seconds,
     audioDirection: audio || {},
     continuityLock: continuityLock !== false,
     task: 'Create the full video-generation prompt for assignedScene only. Keep it consistent with every other scene.'
   };
-  return { system, user: JSON.stringify(user) };
+  return { system, user: JSON.stringify(user), sceneDirection };
 }
 
 function normalizeScenePrompt(value, scene, index) {
@@ -282,6 +287,7 @@ class MasterProductionSupervisor {
         `REQUIRED SETTING: ${scene.setting}`,
         `REQUIRED STORY ACTION: ${scene.action}`,
         `CAMERA: ${scene.camera}. EMOTIONAL TONE: ${scene.emotionalTone}.`,
+        `SCENE DIRECTOR: ${buildSceneDirection({ scene, index, seconds, visualStyle: plan.movieBible.visualStyle }).direction}`,
         `ENDING FRAME: ${scene.endingFrameGoal}`,
         audio.backgroundMusic ? 'Audio: suitable background music.' : 'Audio: no background music.',
         audio.soundEffects ? 'Audio: suitable environmental and action sound effects.' : 'Audio: no added sound effects.',
@@ -302,6 +308,7 @@ class MasterProductionSupervisor {
         model: this.model,
         storyArchitect: { role: 'Story Architect', status: 'completed' },
         sceneAgents: sceneDrafts.map(item => ({ sceneNumber: item.sceneNumber, role: item.role, status: item.status })),
+        sceneDirector: { role: 'Scene Director Agent', status: 'completed', shotPlans: scenePrompts.map(item => ({ sceneNumber: item.sceneNumber, shotTypes: buildSceneDirection({ scene: plan.scenes[item.sceneNumber - 1], index: item.sceneNumber - 1, seconds, visualStyle: plan.movieBible.visualStyle }).shotTypes })) },
         supervisor: {
           role: 'Master Production Supervisor',
           status: 'approved',
