@@ -101,7 +101,11 @@ function patchPackageJson(source) {
   pkg.scripts.pretest = appendCommand(pkg.scripts.pretest, V2_COMMAND, 'scripts.pretest');
 
   let start = String(pkg.scripts.start || '');
-  if (!start.includes(MP4_COMMAND)) {
+  // Render's launcher runs Server Engine v6 and the MP4 installer itself.
+  // Do not require those individual commands inside scripts.start when the
+  // launcher is the configured entry point.
+  const renderLauncherOwnsStartup = start.includes('node storyforge-render-start.js');
+  if (!renderLauncherOwnsStartup && !start.includes(MP4_COMMAND)) {
     const anchor = 'node apply-storyforge-server-engine-v6.js && node server.js';
     if (!start.includes(anchor)) {
       throw new Error(`${MARKER}: scripts.start must run Server Engine v6 before server.js. No files were changed.`);
