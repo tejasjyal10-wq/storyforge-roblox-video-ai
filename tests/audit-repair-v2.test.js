@@ -63,6 +63,35 @@ test('Dual-Brain installer preserves existing V6 and MP4 startup/test commands',
   assert.match(result.scripts.test, /node --test && node apply-storyforge-server-engine-v6\.js && node apply-storyforge-unlimited-mp4-v1\.js/);
 });
 
+test('Dual-Brain audit patch preserves Render launcher and test wiring', () => {
+  const original = [
+    'function patchPackageJson(source) {',
+    '  const pkg = JSON.parse(source);',
+    '  pkg.scripts = pkg.scripts || {};',
+    "  pkg.scripts.start = 'node apply-storyforge-brain-engine-v3.js && node server.js';",
+    "  pkg.scripts.test = 'node apply-storyforge-brain-engine-v3.js && node --test';",
+    "  return JSON.stringify(pkg, null, 2) + '\\n';",
+    '}',
+    'function atomicWrite(file, content) {}'
+  ].join('\\n');
+  const patched = patchBrainEngineInstaller(original);
+  const run = new Function('source', patched.slice(
+    patched.indexOf('function patchPackageJson'),
+    patched.indexOf('\\nfunction atomicWrite')
+  ) + '; return patchPackageJson(source);');
+
+  const input = JSON.stringify({ scripts: {
+    start: 'node storyforge-render-start.js',
+    test: 'node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node --test'
+  } });
+  const result = JSON.parse(run(input));
+  assert.equal(result.scripts.start, 'node storyforge-render-start.js');
+  assert.equal(
+    result.scripts.test,
+    'node apply-storyforge-startup-compat-v5.js && node apply-storyforge-brain-engine-v3.js && node --test'
+  );
+});
+
 test('package wiring runs the audit installer and MP4 installer in safe startup order', () => {
   const input = JSON.stringify({
     scripts: {
