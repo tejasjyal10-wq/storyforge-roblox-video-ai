@@ -26,4 +26,7 @@ jobs:
 
       - name: Run StoryForge tests
         run: npm test
+
+      - name: Smoke-test Render startup launcher
+        run: node tests/render-startup-smoke.js
         
