@@ -1,5 +1,7 @@
 'use strict';
 
+const { buildSceneDirection } = require('./scene-director');
+
 const MAX_SCENE_PROMPT_CHARS = 4500;
 const MAX_REVIEW_PASSES = 2;
 
@@ -95,7 +97,8 @@ function buildContinuityGuard(plan, sceneIndex, options = {}) {
   return lines.join('\n');
 }
 
-function buildSceneAgentMessages({ storyIdea, plan, scene, index, seconds, audio, continuityLock, previousScene }) {\n  const sceneDirection = buildSceneDirection({ scene, index, seconds, visualStyle: plan.movieBible.visualStyle, previousScene });
+function buildSceneAgentMessages({ storyIdea, plan, scene, index, seconds, audio, continuityLock, previousScene }) {
+  const sceneDirection = buildSceneDirection({ scene, index, seconds, visualStyle: plan.movieBible.visualStyle, previousScene });
   const outline = plan.scenes.map(item => ({
     number: item.number,
     title: item.title,
@@ -301,7 +304,8 @@ class MasterProductionSupervisor {
         mode: 'multi-agent-supervised',
         model: this.model,
         storyArchitect: { role: 'Story Architect', status: 'completed' },
-        sceneAgents: sceneDrafts.map(item => ({ sceneNumber: item.sceneNumber, role: item.role, status: item.status })),\n        sceneDirector: { role: 'Scene Director Agent', status: 'completed', shotPlans: scenePrompts.map(item => ({ sceneNumber: item.sceneNumber, shotTypes: buildSceneDirection({ scene: plan.scenes[item.sceneNumber - 1], index: item.sceneNumber - 1, seconds, visualStyle: plan.movieBible.visualStyle }).shotTypes })) },
+        sceneAgents: sceneDrafts.map(item => ({ sceneNumber: item.sceneNumber, role: item.role, status: item.status })),
+        sceneDirector: { role: 'Scene Director Agent', status: 'completed', shotPlans: scenePrompts.map(item => ({ sceneNumber: item.sceneNumber, shotTypes: buildSceneDirection({ scene: plan.scenes[item.sceneNumber - 1], index: item.sceneNumber - 1, seconds, visualStyle: plan.movieBible.visualStyle }).shotTypes })) },
         supervisor: {
           role: 'Master Production Supervisor',
           status: 'approved',
