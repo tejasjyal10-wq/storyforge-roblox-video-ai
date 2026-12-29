@@ -544,6 +544,12 @@ function patchPackageJson(source) {
   for (const [key, tail] of [['start', 'node server.js'], ['test', 'node --test']]) {
     let value = String(pkg.scripts[key] || '');
     if (!value) throw new Error(`Server Engine v6 could not find package.json scripts.${key}.`);
+    // The Render launcher invokes Server Engine v6 as an explicit startup
+    // step, so its package.json start command must remain the launcher.
+    if (key === 'start' && value.includes('node storyforge-render-start.js')) {
+      pkg.scripts[key] = value;
+      continue;
+    }
     if (!value.includes(installer)) {
       const marker = ` && ${tail}`;
       if (!value.endsWith(tail)) throw new Error(`Server Engine v6 found an unexpected package.json scripts.${key} command.`);
