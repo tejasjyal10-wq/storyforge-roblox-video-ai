@@ -94,7 +94,10 @@ function patchPackageJson(source) {
   pkg.dependencies['ffmpeg-static'] = '5.3.0';
   pkg.scripts = pkg.scripts || {};
 
-  pkg.scripts.prestart = appendCommand(pkg.scripts.prestart, V2_COMMAND, 'scripts.prestart');
+  // Render startup is owned by storyforge-render-start.js. Do not create npm's
+  // prestart lifecycle here: it would run the repair chain a second time before
+  // npm start and can cause failed/restarting deployments.
+  delete pkg.scripts.prestart;
   pkg.scripts.pretest = appendCommand(pkg.scripts.pretest, V2_COMMAND, 'scripts.pretest');
 
   let start = String(pkg.scripts.start || '');
