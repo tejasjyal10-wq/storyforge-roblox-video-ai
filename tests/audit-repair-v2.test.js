@@ -104,7 +104,7 @@ test('package wiring runs the audit installer and MP4 installer in safe startup 
   });
   const result = JSON.parse(patchPackageJson(input));
   assert.equal(result.dependencies['ffmpeg-static'], '5.3.0');
-  assert.ok(result.scripts.prestart.includes('apply-storyforge-audit-repair-v2.js'));
+  assert.equal(result.scripts.prestart, undefined, 'Render startup must not create an npm prestart lifecycle');
   assert.ok(result.scripts.pretest.includes('apply-storyforge-audit-repair-v2.js'));
   assert.match(result.scripts.start, /server-engine-v6\.js && node apply-storyforge-unlimited-mp4-v1\.js && node server\.js/);
   assert.ok(result.scripts.test.endsWith('node apply-storyforge-unlimited-mp4-v1.js'));
