@@ -14,7 +14,11 @@ test('standalone image route validates prompts and returns an Agnes image URL', 
   const originalFetch = global.fetch;
   const requests = [];
   global.fetch = async (url, options) => {
-    requests.push({ url, options, body: JSON.parse(options.body) });
+    const body = JSON.parse(options.body);
+    requests.push({ url, options, body });
+    if (String(url).endsWith('/v1/chat/completions')) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: body.messages[1].content } }] }) };
+    }
     return { ok: true, status: 200, text: async () => JSON.stringify({ data: [{ url: 'https://images.example.test/standalone.png' }] }) };
   };
   try {
@@ -29,11 +33,12 @@ test('standalone image route validates prompts and returns an Agnes image URL', 
     assert.equal(response.body.ok, true);
     assert.equal(response.body.imageUrl, 'https://images.example.test/standalone.png');
     assert.equal(response.body.aspectRatio, '16:9');
-    assert.equal(requests.length, 1);
-    assert.equal(requests[0].url, 'https://agnes.example.test/v1/images/generations');
-    assert.equal(requests[0].body.model, 'test-image-model');
-    assert.equal(requests[0].body.extra_body.ratio, '16:9');
-    assert.match(requests[0].body.prompt, /A floating island at sunset/);
+    assert.equal(requests.length, 2, 'the Art Director and image provider should both be called');
+    const imageRequest = requests.find(request => request.url.endsWith('/v1/images/generations'));
+    assert.ok(imageRequest);
+    assert.equal(imageRequest.body.model, 'test-image-model');
+    assert.equal(imageRequest.body.extra_body.ratio, '16:9');
+    assert.match(imageRequest.body.prompt, /A floating island at sunset/);
   } finally {
     global.fetch = originalFetch;
   }
@@ -65,8 +70,12 @@ test('Roblox style adds mandatory blocky game-art direction and rejects photorea
   const express = { Router: () => ({ post: (path, handler) => routes.set(path, handler) }) };
   const originalFetch = global.fetch;
   let sentPrompt = '';
-  global.fetch = async (_url, options) => {
-    sentPrompt = JSON.parse(options.body).prompt;
+  global.fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    if (String(url).endsWith('/v1/chat/completions')) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: body.messages[1].content } }] }) };
+    }
+    sentPrompt = body.prompt;
     return { ok: true, status: 200, text: async () => JSON.stringify({ data: [{ url: 'https://images.example.test/roblox.png' }] }) };
   };
   try {
