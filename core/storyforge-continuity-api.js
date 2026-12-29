@@ -383,7 +383,6 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
     ].join('\n\n');
     try {
       const artDirection = await artDirector.direct({ style, purpose: 'standalone Image Studio generation', brief: basePrompt });
-    try {
       const imageUrl = await generateAgnesImage({ baseUrl: base, apiKey, imageModel, prompt: artDirection.prompt, aspectRatio });
       return res.json({ ok: true, imageUrl, imageModel, aspectRatio, artDirector: artDirection.model });
     } catch (error) {
