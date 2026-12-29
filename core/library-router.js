@@ -200,7 +200,7 @@ function createLibraryRouter({ database }) {
         if (!imageResponse.ok) throw Object.assign(new Error(`Agnes artwork download returned HTTP ${imageResponse.status}.`), { status: 502 });
         const imageBytes = Buffer.from(await imageResponse.arrayBuffer());
         const contentType = String(imageResponse.headers.get('content-type') || 'image/png').split(';')[0];
-        const artworkMime = /^image\\/(png|jpeg|webp)$/i.test(contentType) ? contentType : 'image/png';
+        const artworkMime = /^image\/(png|jpeg|webp)$/i.test(contentType) ? contentType : 'image/png';
         if (!imageBytes.length || imageBytes.length > MAX_ARTWORK_BYTES) {
           const error = new Error("The generated image was empty or larger than the allowed storage size.");
           error.status = 502;
