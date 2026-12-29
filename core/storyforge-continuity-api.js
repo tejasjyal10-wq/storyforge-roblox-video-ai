@@ -282,7 +282,6 @@ function createContinuityRouter({ express, baseUrl, apiKey, plannerModel = 'agne
     sceneConcurrency: 3
   });
 
-
   router.post('/plan', async (req, res) => {
     const storyIdea = cleanText(req.body?.storyIdea, '', 12000);
     if (!storyIdea) return res.status(400).json({ error: 'Please provide a story idea before planning scenes.' });
