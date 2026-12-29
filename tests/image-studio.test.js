@@ -59,3 +59,26 @@ test('standalone image route reports missing Agnes credentials without leaking s
     else process.env.AGNES_API_KEY = originalKey;
   }
 });
+
+test('Roblox style adds mandatory blocky game-art direction and rejects photorealism', async () => {
+  const routes = new Map();
+  const express = { Router: () => ({ post: (path, handler) => routes.set(path, handler) }) };
+  const originalFetch = global.fetch;
+  let sentPrompt = '';
+  global.fetch = async (_url, options) => {
+    sentPrompt = JSON.parse(options.body).prompt;
+    return { ok: true, status: 200, text: async () => JSON.stringify({ data: [{ url: 'https://images.example.test/roblox.png' }] }) };
+  };
+  try {
+    createContinuityRouter({ express, baseUrl: 'https://agnes.example.test', apiKey: 'test-key', imageModel: 'test-image-model' });
+    const response = makeResponse();
+    await routes.get('/generate')({ body: { prompt: 'A player exploring a city', style: 'Roblox-inspired 3D' } }, response);
+    assert.equal(response.body.ok, true);
+    assert.match(sentPrompt, /ROBLOX GAME ART STYLE/);
+    assert.match(sentPrompt, /blocky Roblox avatar characters/);
+    assert.match(sentPrompt, /Avoid photorealism/);
+    assert.doesNotMatch(sentPrompt, /\\\\n\\\\n/);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
