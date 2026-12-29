@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080808">
+  <title>Image Studio — StoryForge</title>
+  <link rel="stylesheet" href="/image-studio.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/"><b>SF</b> STORYFORGE</a>
+  <nav><a href="/">HOME</a><a href="/studio.html">STORY STUDIO</a><a class="active" href="/image-studio.html">IMAGE STUDIO</a><a href="/library.html">LIBRARY</a></nav>
+</header>
+<main class="wrap">
+  <section class="intro"><p class="eyebrow">INDEPENDENT IMAGE CREATION</p><h1>IMAGE <em>STUDIO</em></h1><p>Create standalone images from a text prompt. This workspace is separate from video production and the Character Library.</p></section>
+  <div class="studio-grid">
+    <section class="panel controls">
+      <label for="prompt">IMAGE PROMPT</label>
+      <textarea id="prompt" maxlength="5000" placeholder="Describe the image you want to create in detail…" required></textarea>
+      <label for="style">ART STYLE</label>
+      <select id="style">
+        <option>Cinematic illustration</option>
+        <option>Roblox-inspired 3D</option>
+        <option>Anime-inspired</option>
+        <option>Photorealistic</option>
+        <option>Digital painting</option>
+        <option>Watercolour</option>
+        <option>Comic book</option>
+        <option>Pixel art</option>
+        <option>Fantasy concept art</option>
+        <option>Minimalist graphic design</option>
+      </select>
+      <label for="ratio">IMAGE RATIO</label>
+      <select id="ratio">
+        <option value="1:1">Square · 1:1</option>
+        <option value="16:9">Landscape · 16:9</option>
+        <option value="9:16">Portrait · 9:16</option>
+        <option value="4:3">Classic · 4:3</option>
+        <option value="3:2">Photo · 3:2</option>
+      </select>
+      <button class="primary" id="generate">GENERATE IMAGE</button>
+      <p class="status" id="status" role="status"></p>
+      <p class="hint">Generation uses the configured Agnes Image model and its available account quota. Video generation is not used.</p>
+    </section>
+    <section class="panel preview-panel">
+      <div class="preview-head"><div><p class="eyebrow">YOUR RESULT</p><h2>Preview</h2></div><span id="resultTag">NO IMAGE YET</span></div>
+      <div class="preview" id="preview"><div class="placeholder"><strong>✦</strong><span>Your generated image will appear here.</span></div></div>
+      <div class="result-actions" id="resultActions" hidden>
+        <a class="secondary" id="openImage" target="_blank" rel="noopener">OPEN ORIGINAL ↗</a>
+        <button class="primary" id="saveAsset">SAVE TO ASSET LIBRARY</button>
+      </div>
+    </section>
+  </div>
+</main>
+<script src="/image-studio.js"></script>
+</body>
+</html>
