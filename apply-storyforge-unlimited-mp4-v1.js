@@ -338,7 +338,10 @@ function patchPackageJson(source) {
   const markerCommand = `node ${INSTALLER}`;
   const start = String(pkg.scripts.start || '');
   const v6Command = 'node apply-storyforge-server-engine-v6.js && node server.js';
-  if (!start.includes(markerCommand)) {
+  const renderLauncherOwnsStartup = start.includes('node storyforge-render-start.js');
+  // Render's launcher explicitly runs this MP4 installer in its ordered
+  // startup list. Do not rewrite the launcher's package.json command.
+  if (!start.includes(markerCommand) && !renderLauncherOwnsStartup) {
     if (!start.includes(v6Command)) throw new Error('MP4 repair could not find the Server Engine v6 startup command. No files were changed.');
     pkg.scripts.start = start.replace(v6Command, `node apply-storyforge-server-engine-v6.js && ${markerCommand} && node server.js`);
   }
